@@ -1,6 +1,6 @@
 # Beat FX Tab
 
-> b.sr's mods for the XDJ-AZ live in this repository: **Beat FX Tab** (this page) and **[Nudge Indicator](nudge-indicator/)**, a sign for beatmatching by hand.
+> b.sr's mods for the XDJ-AZ live in this repository: **Beat FX Tab** (this page), **[Nudge Indicator](nudge-indicator/)**, a sign for beatmatching by hand, and **[Phrase Pilot](phrase-pilot/)**: TRACK SEARCH jumps by phrase, on the bar, and hot cues wait for the phrase.
 
 **Reclaim your screen. Keep your Beat FX in sight.**
 
