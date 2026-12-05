@@ -55,6 +55,32 @@
         "https://github.com/bisser-borisoff/beatfx-tab/releases/download/nudge-indicator-1.1.0/nudge-indicator-1.1.0-shot2.png",
         "https://github.com/bisser-borisoff/beatfx-tab/releases/download/nudge-indicator-1.1.0/nudge-indicator-1.1.0-shot3.png"
       ]
+    },
+    {
+      "id": "phrase-pilot",
+      "name": "Phrase Pilot",
+      "version": "1.1.0",
+      "author": "b.sr",
+      "summary": "TRACK SEARCH becomes a phrase button, a playing deck jumps on the bar, and SHIFT + pad arms a hot cue for the phrase.",
+      "icon": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/phrase-pilot-1.1.0/phrase-pilot-1.1.0-icon.png",
+      "package": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/phrase-pilot-1.1.0/phrase-pilot-1.1.0.azmod",
+      "sha256": "ef8b542d480423fd9aec149975ae4d93dbcbd1db38877a4cc382f3c0e9b061da",
+      "size": 552464,
+      "firmware": [
+        "ep147-9e9454e357389ece"
+      ],
+      "hooks": true,
+      "source": "https://github.com/bisser-borisoff/beatfx-tab/tree/main/phrase-pilot",
+      "updated": "2026-12-05",
+      "category": "controls",
+      "license": "GPL-3.0-only",
+      "min_core": "1.2.3",
+      "description": "Your TRACK SEARCH buttons become phrase buttons: one press takes the deck to the next rekordbox phrase or back to the start of this one, and a playing deck lands exactly on the next bar line, so the mix never leaves the beat or the bar. Arm a hot cue with SHIFT + pad: the pad blinks, and on the master's next phrase change the deck starts from the cue or jumps to it, on the beat. The SEARCH buttons (Phrase by default): repeat this phrase, skip the next one, or start a paused deck on the other deck's phrase change, in phase, SYNC off. Decks 1 to 4. Needs phrase analysis. Firmware 2.01 only.\n\nTry the phrase swap: two tracks with their phrases lined up, then SEARCH forward (skip) on one deck and back (repeat) on the other: both jump on the same downbeat, a live mashup no hands could time. Or the cue swap: arm a hot cue on each playing deck and both jump to their cues at the phrase change. A paused deck goes to the armed cue at once and starts from it by itself; with the master in a loop it goes at the loop end. Press the blinking pad again to disarm; hold SHIFT + pad for 3 s to delete a cue (a short press never deletes). Arming is on from the start (deleting a cue then takes the 3 s hold); the settings show at once under Mod Menu > Phrase Pilot. A waiting action is cancelled by anything else that moves the deck. Every jump is checked: a phrase jump that goes wrong switches jumping off until Phrase Pilot is toggled; a hot cue that lands off its cue just says so. One hook; writes no file, uses no network, never writes the deck program's memory.",
+      "screenshots": [
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/phrase-pilot-1.1.0/phrase-pilot-1.1.0-shot1.png",
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/phrase-pilot-1.1.0/phrase-pilot-1.1.0-shot2.png",
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/phrase-pilot-1.1.0/phrase-pilot-1.1.0-shot3.png"
+      ]
     }
   ]
 }
