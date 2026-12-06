@@ -20,12 +20,14 @@
 #define UNIT_GAP  3
 #define UNIT_PX   12
 #define UNIT_DY   6     /* top of the "ms" line box; tuned in the emulator (Task 7) */
-#define LOCK_X    4     /* in phase: a 1 px square, x 4..30 and rows 0..26 (b.sr's B5, 2026-12-06) */
-#define LOCK_SIDE 27
-#define LOCK_CX   17    /* the two triangles' centre column, the fixed tick's (x 15..19) */
-#define LOCK_TOP_Y 3    /* the upper triangle, pointing down: rows 3..11 */
-#define LOCK_BOT_Y 15   /* the lower one, pointing up: rows 15..23; rows 12..14 stay empty */
-#define LOCK_ROWS 9
+#define LOCK_BAR_X 14   /* in phase (b.sr's G2b, 2026-12-06): a thick bar x 14..20, rows 2..21, corners trimmed, */
+#define LOCK_BAR_W 7    /* centred on the fixed tick (x 15..19) */
+#define LOCK_BAR_Y 2
+#define LOCK_BAR_H 20
+#define LOCK_LINE_X 5   /* crossed by two 1 px lines x 5..29, on rows 9 and 14 */
+#define LOCK_LINE_W 25
+#define LOCK_LINE_Y1 9
+#define LOCK_LINE_Y2 14
 #define SYM_W     26    /* the tempo symbol: two circles of 16 px, their centres 10 px apart */
 #define SYM_H     16
 #define SYM_DX    4     /* centred on the fixed tick (x 15..19) */

@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  *
  * sign_draw: the painter of the Nudge Indicator box. Unlocked: deck 1's tick fixed, deck 2's tick
- * shifted by dx pixels (1 px per ms), the difference as a number with a grey "ms". Locked: in a thin
- * green square, two green triangles whose tips point at each other where the ticks were. Tempo: the two-circle symbol where the ticks are and
+ * shifted by dx pixels (1 px per ms), the difference as a number with a grey "ms". Locked: a thick
+ * green bar where the ticks were, crossed by two thin green lines. Tempo: the two-circle symbol where the ticks are and
  * the word TEMPO where the number is, both grey while the tempos differ, green when they match.
  */
 #include <stdio.h>
@@ -13,21 +13,15 @@
 
 #define NUM_BUF 16
 
-/* in phase: each triangle's row widths, from its base to its tip */
-static const int LOCK_W[LOCK_ROWS] = { 11, 9, 9, 7, 5, 5, 3, 3, 1 };
-
+/* in phase: a thick bar with its four corner pixels left out, crossed by two thin lines */
 static void paint_locked(const az_core_v1 *C, az_draw *d, az_rect area)
 {
-    const int x0 = area.x + LOCK_X, y0 = area.y, s = LOCK_SIDE;
-    C->fill_rect(d, x0, y0, s, 1, COL_LOCK);
-    C->fill_rect(d, x0, y0 + s - 1, s, 1, COL_LOCK);
-    C->fill_rect(d, x0, y0 + 1, 1, s - 2, COL_LOCK);
-    C->fill_rect(d, x0 + s - 1, y0 + 1, 1, s - 2, COL_LOCK);
-    for (int i = 0; i < LOCK_ROWS; i++) {
-        const int w = LOCK_W[i], x = area.x + LOCK_CX - w / 2;
-        C->fill_rect(d, x, area.y + LOCK_TOP_Y + i, w, 1, COL_LOCK);                 /* base at the top */
-        C->fill_rect(d, x, area.y + LOCK_BOT_Y + LOCK_ROWS - 1 - i, w, 1, COL_LOCK); /* base at the bottom */
-    }
+    const int x = area.x + LOCK_BAR_X, y = area.y + LOCK_BAR_Y;
+    C->fill_rect(d, x + 1, y, LOCK_BAR_W - 2, 1, COL_LOCK);
+    C->fill_rect(d, x, y + 1, LOCK_BAR_W, LOCK_BAR_H - 2, COL_LOCK);
+    C->fill_rect(d, x + 1, y + LOCK_BAR_H - 1, LOCK_BAR_W - 2, 1, COL_LOCK);
+    C->fill_rect(d, area.x + LOCK_LINE_X, area.y + LOCK_LINE_Y1, LOCK_LINE_W, 1, COL_LOCK);
+    C->fill_rect(d, area.x + LOCK_LINE_X, area.y + LOCK_LINE_Y2, LOCK_LINE_W, 1, COL_LOCK);
 }
 
 void sign_paint(const az_core_v1 *C, az_draw *d, az_rect area, const sign_state *s)

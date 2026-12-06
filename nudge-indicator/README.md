@@ -32,8 +32,8 @@ Once both decks play at the same tempo, the symbol gives way to the reading:
   right when deck 2 is behind, to the left when it is ahead, 1 px per millisecond (up to 14 px).
 - **A number.** The difference in milliseconds.
 - **In phase.** Nudge until the ticks meet. When the beats are within 5 ms of each other for a
-  quarter of a second, the sign turns into two green triangles pointing at each other in a thin green
-  square (1.1.0 drew one green line; the picture above is from 1.1.0): the beats are where Sync would
+  quarter of a second, the sign turns into a thick green bar crossed by two thin green lines (1.1.0
+  drew one green line; the picture above is from 1.1.0): the beats are where Sync would
   put them.
 
 The sign stays up to 5 ms and through a brief jump in the reading; it goes when the beats stay

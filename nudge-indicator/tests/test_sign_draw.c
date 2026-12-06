@@ -102,15 +102,12 @@ static void test_nudge_left(void)   /* dx -4, ms 4: deck 2's tick at x 467 */
     CHECK(text_is(1, "ms", 494 + f_text_width("4", NUM_PX) + UNIT_GAP, 259 + UNIT_DY, UNIT_PX, COL_UNIT));
 }
 
-/* In phase (b.sr's B5, 2026-12-06): a 1 px square x 4..30, rows 0..26, and two triangles pointing at each other,
- * centred on x 17: rows 3..11 pointing down and rows 15..23 pointing up, a 3-row gap between them. */
+/* In phase (b.sr's G2b, 2026-12-06): a thick bar x 14..20, rows 2..21, its four corner pixels left out, crossed by
+ * two 1 px lines x 5..29, on rows 9 and 14. */
 static uint32_t locked_expected(int x, int y)
 {
-    static const int rows[9] = { 11, 9, 9, 7, 5, 5, 3, 3, 1 };
-    if ((x == 4 || x == 30) && y >= 0 && y <= 26) return COL_LOCK;
-    if ((y == 0 || y == 26) && x >= 4 && x <= 30) return COL_LOCK;
-    int w = y >= 3 && y <= 11 ? rows[y - 3] : y >= 15 && y <= 23 ? rows[23 - y] : 0;
-    if (w && x >= 17 - w / 2 && x <= 17 + w / 2) return COL_LOCK;
+    if (x >= 5 && x <= 29 && (y == 9 || y == 14)) return COL_LOCK;
+    if (x >= 14 && x <= 20 && y >= 2 && y <= 21 && !((x == 14 || x == 20) && (y == 2 || y == 21))) return COL_LOCK;
     return COL_BG;
 }
 static int locked_matches(void)
