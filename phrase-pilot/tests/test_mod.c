@@ -2842,6 +2842,50 @@ static void test_label_unknown_layout_hidden(void)
     media_drop();
 }
 
+/* TRACK INFO (the "i" panel) up: the label steps aside, its hold still running; closed or unknown: as before */
+static int g_ti_state = -1;
+static int fake_trackinfo(long now_ms) { (void)now_ms; return g_ti_state; }
+static void test_label_steps_aside_for_track_info(void)
+{
+    start_downer(0, 10.0);
+    pj_test_call_hook(fake_moves_deck);
+    pj_test_set_trackinfo(fake_trackinfo);
+    g_ti_state = 1;                         /* TI_OPEN */
+    ts_press(0, 1);
+    CHECK(wait_calls(1));                   /* the jump is made with the panel up */
+    step();
+    pj_label l;
+    CHECK(pj_test_label(0, &l) && l.state == LB_DONE);
+    CHECK(!g_sshown[0]);                    /* not over TRACK INFO */
+    g_ti_state = 0; step();                 /* TI_CLOSED: back, still inside its hold */
+    CHECK(g_sshown[0] && g_splace[0].y == 106);
+    g_ti_state = 1; step(); CHECK(!g_sshown[0]);
+    g_ti_state = -1; step(); CHECK(g_sshown[0]); /* TI_UNKNOWN: as without the check */
+    steps(LABEL_HOLD_MS / 33 + 2);
+    CHECK(!g_sshown[0]);
+    pj_test_set_trackinfo(NULL);
+    media_drop();
+}
+
+/* With TRACK INFO up, the view buttons' places are under the panel's header: a tap there is not a view button */
+static void test_view_tap_ignored_under_track_info(void)
+{
+    start_downer(0, 10.0);
+    g_decks = 4;
+    pj_test_set_trackinfo(fake_trackinfo);
+    g_ti_state = 0; view_tap(VB_24); step();
+    CHECK(pj_test_layout() == LV_TWO);
+    g_ti_state = 1; view_tap(VB_4); step();   /* the panel's header, not the 4 DECK button */
+    g_ti_state = 0; step();
+    CHECK(pj_test_layout() == LV_TWO);
+    view_tap(VB_4); step();                    /* closed: a view button again */
+    CHECK(pj_test_layout() == LV_FOUR);
+    g_ti_state = -1; view_tap(VB_24); step();  /* unknown: as before */
+    CHECK(pj_test_layout() == LV_TWO);
+    pj_test_set_trackinfo(NULL);
+    media_drop();
+}
+
 static void test_label_phase_meter(void)   /* g_pmv = 1: the deck 1 label at y 153, deck 2 at 332 */
 {
     start_downer(0, 10.0);
@@ -4819,6 +4863,8 @@ int main(int argc, char **argv)
         { "test_label_refusal_not_captured", test_label_refusal_not_captured },
         { "test_label_refusal_no_analysis", test_label_refusal_no_analysis },
         { "test_label_unknown_layout_hidden", test_label_unknown_layout_hidden },
+        { "test_label_steps_aside_for_track_info", test_label_steps_aside_for_track_info },
+        { "test_view_tap_ignored_under_track_info", test_view_tap_ignored_under_track_info },
         { "test_label_phase_meter", test_label_phase_meter },
         { "test_label_row_off", test_label_row_off },
         { "test_jump_missed_label_not_banner", test_jump_missed_label_not_banner },

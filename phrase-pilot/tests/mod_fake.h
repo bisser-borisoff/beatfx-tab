@@ -60,6 +60,7 @@ void pj_test_capture(int deck_id, void *facade);          /* stands in for the h
 uintptr_t pj_test_hook_args(void *const args[8], void *seen[8], int *calls); /* the wrapper with eight arguments; returns what it returned; seen = what the original got */
 int pj_test_hook(void *set, void *a1); /* the hook's handler with a recording original; bit 0: it ran, bits 1, 2: deck 1, 2 captured when it did */
 void pj_test_set_scan(int (*fn)(void *out[4], us_stats *st), int delay_ms); /* the fallback scan */
+void pj_test_set_trackinfo(int (*fn)(long now_ms)); /* stands in for ti_poll (TI_OPEN 1, TI_CLOSED 0, TI_UNKNOWN -1); NULL = the real path */
 int pj_test_index_roots(void); /* the sticks the reader has indexed */
 unsigned pj_test_worker_passes(void); /* the worker's passes so far */
 void pj_test_worker_mid_hook(void (*fn)(const int *ev)); /* runs on the worker thread in each pass, after dj_work (ev: its DJ_EV_* per deck), before ds_work */

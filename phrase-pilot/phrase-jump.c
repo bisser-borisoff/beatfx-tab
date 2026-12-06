@@ -79,6 +79,7 @@
 #include "tsearch.h"
 #include "tunables.h"
 #include "unitscan.h"
+#include "trackinfo.h"
 
 #define MOD_ID "phrase-pilot" /* Phrase Pilot since 1.1.0 (was phrase-jump); the source file keeps its name */
 #define SIDES 2             /* the left and the right side of the deck: the buttons and lights come per side */
@@ -753,11 +754,49 @@ static void on_label_paint(az_draw *d, az_rect a, void *user)
     if (l.state != LB_NONE) label_paint(C, d, a, &r, &l);
 }
 
-/* AZ_TOUCH filter: records a tap on the view buttons of the top bar, never takes a touch. view() is a plain read. */
+/* TRACK INFO (the "i" at the top right of WAVEFORM) opens under the labels' surfaces. While it is up the labels step aside,
+ * as the core's Phase Meter does; their holds keep running. A thread of the mod's own (trackinfo's watcher) reads the
+ * panel's visible flag every 50 ms (firmware 2.00 and 2.01, read-only through /proc/self/mem: the SDK keeps reads like
+ * that off the UI thread); tick and the touch filter read its answer, one word. When it cannot tell, all is as before. */
+static ti_watch g_tiw;
+static atomic_int g_ti_on; /* init -> any thread: the watcher runs */
+static int g_ti_said;      /* tick only: what was logged */
+#ifdef PC_TEST
+static int (*g_ti_test)(long now_ms);
+void pj_test_set_trackinfo(int (*fn)(long now_ms)) { g_ti_test = fn; }
+#endif
+/* TI_*, from any thread */
+static int trackinfo_state(long t)
+{
+#ifdef PC_TEST
+    if (g_ti_test) return g_ti_test(t);
+#endif
+    (void)t;
+    return atomic_load(&g_ti_on) ? ti_watch_get(&g_tiw) : TI_UNKNOWN;
+}
+/* tick: 1 while the panel is up; logs once whether the watcher found it */
+static int trackinfo_open(long t)
+{
+    int r = trackinfo_state(t);
+    if (atomic_load(&g_ti_on)) {
+        int finds = ti_watch_finds(&g_tiw);
+        if (r != TI_UNKNOWN && !(g_ti_said & 1)) {
+            g_ti_said |= 1;
+            C->log(MOD_ID, "TRACK INFO panel found (%d look%s): labels step aside while it is open", finds, finds == 1 ? "" : "s");
+        } else if (r == TI_UNKNOWN && finds >= 30 && !(g_ti_said & 3)) {
+            g_ti_said |= 2;
+            C->log(MOD_ID, "TRACK INFO panel not found in 30 looks: labels stay on top of it");
+        }
+    }
+    return r == TI_OPEN;
+}
+
+/* AZ_TOUCH filter: records a tap on the view buttons of the top bar, never takes a touch. view() is a plain read.
+ * With TRACK INFO up those places are the panel's header: no view button. */
 static int on_touch(const az_touch *t, void *user)
 {
     (void)user;
-    if (t && t->down && t->slot == 0 && C->view() == AZ_VIEW_DECK) {
+    if (t && t->down && t->slot == 0 && C->view() == AZ_VIEW_DECK && trackinfo_state(0) != TI_OPEN) {
         int vb = vm_button_at(t->x, t->y);
         if (vb != VB_NONE) atomic_store(&g_vb, vb);
     }
@@ -1104,19 +1143,20 @@ static void label_clear(int deck)
 }
 
 /* Shows, places, hides and repaints each deck's surface, only on a change. A label shows when the Jump label row is
- * on, the layout is known (vm_layout: DECK view, theme 0, two decks or four with a tapped view button) and the deck
- * has a row in it; the hold is counted whether or not it shows. */
+ * on, the layout is known (vm_layout: DECK view, theme 0, two decks or four with a tapped view button), TRACK INFO is
+ * not up and the deck has a row in it; the hold is counted whether or not it shows. */
 static void apply_labels(long t)
 {
     int pm_on = g_row_pm >= 0 && AZ_HAS(C, row_value) && C->row_value(g_row_pm) == 1;
     int jl_on = atomic_load(&g_set[MS_LABEL]) != 0;
     s_lv = vm_layout(C->view(), C->deck_count(), C->ui_theme(), atomic_load(&g_vb));
+    int info_up = s_lv != LV_NONE && trackinfo_open(t); /* the panel only exists on the DECK view */
     for (int d = 0; d < DECKS; d++) {
         if (s_lb_has[d] && s_lb_until[d] && t >= s_lb_until[d]) label_clear(d);
         label_row row = { 0, 0, 0, 0 };
         pj_label fit;
         az_rect rect = { 0, 0, 0, 0 };
-        int can = jl_on && g_surf[d] && s_lv != LV_NONE && label_row_of(s_lv, pm_on, d, s_alt, &row); /* no surface: no label */
+        int can = jl_on && g_surf[d] && s_lv != LV_NONE && !info_up && label_row_of(s_lv, pm_on, d, s_alt, &row); /* no surface: no label */
         int show = can && s_lb_has[d], draw = 0;
         atomic_store(&g_lb_can[d], can);
         if (show) {
@@ -2550,6 +2590,15 @@ static int init(const az_core_v1 *core)
     /* Logged before the threads start: from then on only tick logs, so no two threads log at
      * once (the SDK's harness log is not made for that). */
     C->log(MOD_ID, "loaded on %s", C->fw_tag ? C->fw_tag() : "?");
+    g_ti_said = 0;
+#ifndef PC_TEST /* the tests stand in for the watcher (pj_test_set_trackinfo) */
+    static int s_ti_opened; /* the watcher and its descriptor are kept for the life of the deck program */
+    int ti_go = 0;
+    if (!atomic_load(&g_ti_on) && C->fw_tag && ti_fw_ok(C->fw_tag())) {
+        if (s_ti_opened || ti_watch_open(&g_tiw) == 0) ti_go = s_ti_opened = 1;
+        else C->log(MOD_ID, "cannot read /proc/self/mem: labels stay on top of TRACK INFO");
+    }
+#endif
     /* the threads after everything that can fail: a thread outlives a refused init */
     if (C->thread_start(MOD_ID, "phrase reader", reader, NULL) != 0) {
         C->log(MOD_ID, "thread_start refused");
@@ -2563,6 +2612,13 @@ static int init(const az_core_v1 *core)
     /* The scan thread is the third of the four a mod may have. A refusal leaves the mod working with no scan. */
     if (C->thread_start(MOD_ID, "phrase scan", scanner, NULL) != 0)
         C->log(MOD_ID, "thread_start refused (scan): the deck objects are found by the hook only");
+#ifndef PC_TEST
+    /* The fourth: TRACK INFO's watcher. A refusal leaves the labels on top of the panel, as before. */
+    if (ti_go) {
+        if (C->thread_start(MOD_ID, "track info", ti_watch_run, &g_tiw) == 0) atomic_store(&g_ti_on, 1);
+        else C->log(MOD_ID, "thread_start refused (track info): labels stay on top of TRACK INFO");
+    }
+#endif
     /* The one hook, last of all (a claim cannot be undone: nothing after it may fail). A core that refuses it, or
      * does not have it, leaves the jump working; the worker's scan then looks for the deck objects. The test
      * build has no hook: a test stands in for it (pj_test_hook, pj_test_capture). */

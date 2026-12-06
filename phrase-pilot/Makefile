@@ -36,7 +36,7 @@
 # otherwise exported, which the deck refuses. A C-only build is unchanged by any of this.
 
 MOD_ID          := phrase-pilot
-SRCS            := anlz.c anlz_index.c track.c phrase.c erp.c tsearch.c loopsm.c jump.c deckjump.c deckstart.c startplan.c unitscan.c status_page.c label.c pending.c menupage.c armpress.c cuemap.c cueplan.c hotcue.c phrase-jump.c
+SRCS            := anlz.c anlz_index.c track.c phrase.c erp.c tsearch.c loopsm.c jump.c deckjump.c deckstart.c startplan.c unitscan.c status_page.c label.c pending.c menupage.c armpress.c cuemap.c cueplan.c hotcue.c trackinfo.c phrase-jump.c
 AZ_SDK_INCLUDE  ?= ../../az-mods-sdk/include
 AZ_SDK          ?= ../../az-mods-sdk
 MAX_REDRAWS     ?= 10         # the most repaints a second your tick asks for
@@ -114,7 +114,7 @@ clean:
 	rm -rf $(OUT)
 
 # ---- phrase-jump: unit tests on the computer (clang, ASan + UBSan; test_mod also under TSan) ----
-UNIT_LIBSRCS = $(wildcard anlz.c anlz_index.c track.c phrase.c erp.c tsearch.c loopsm.c jump.c deckjump.c deckstart.c startplan.c unitscan.c status_page.c label.c pending.c menupage.c armpress.c cuemap.c cueplan.c hotcue.c)
+UNIT_LIBSRCS = $(wildcard anlz.c anlz_index.c track.c phrase.c erp.c tsearch.c loopsm.c jump.c deckjump.c deckstart.c startplan.c unitscan.c status_page.c label.c pending.c menupage.c armpress.c cuemap.c cueplan.c hotcue.c trackinfo.c)
 UNIT_TESTS   = $(wildcard tests/test_*.c)
 UNIT_FLAGS   = -g -O1 -Wall -Wextra -Werror -I$(AZ_SDK_INCLUDE) -I.
 UNIT_SAN     = -fsanitize=address,undefined -fno-sanitize-recover=all
