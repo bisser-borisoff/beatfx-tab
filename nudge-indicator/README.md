@@ -101,6 +101,8 @@ bitmaps are in `symbol.h`, written by `tools/make-symbol.py` (needs Pillow).
 
 ## Versions
 
+- **1.2.0**: the in-phase sign is a thick green bar crossed by two thin green lines; the sign steps aside
+  while TRACK INFO is open (firmware 2.00 and 2.01).
 - **1.1.0**: the tempo symbol, shown while there is no reading; the Status page shows the tempo
   of a stopped deck and whether the tempos match.
 - **1.0.0**: the first release.

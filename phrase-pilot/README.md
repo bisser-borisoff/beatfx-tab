@@ -136,6 +136,9 @@ waveform that is still to come.
 
 It shows on the DECK views (2 DECK, 2/4 DECK, 4 DECK) with themes off, and moves out of the way of the
 core's Phase Meter. The buttons work everywhere, also in BROWSE and with a theme; there is just no label.
+While TRACK INFO (the **i** at the top right) is open the label steps aside, and it comes back within about
+50 ms of the panel closing. If the mod cannot find the panel (the log says so), the label stays on top of it, as
+in 1.1.0.
 
 ## Decks 1 to 4
 
@@ -155,7 +158,7 @@ A mod that moves a deck on air has to be careful. Phrase Pilot:
   nothing (never the stock "next track" by mistake);
 - never lets a short SHIFT + pad delete a hot cue: the press reaches the deck only after a 3 s hold;
 - writes no file, uses no network and never writes the deck program's memory. It reads the tracks' analysis files
-  on the USB and the deck program's memory read-only, and uses one hook (on the builder of a deck's object set).
+  on the USB and the deck program's memory read-only (also the TRACK INFO panel's visible flag), and uses one hook (on the builder of a deck's object set).
   A hot cue is deleted by the deck itself, as with the stock SHIFT + pad.
 
 ## Settings (Mod Menu > Phrase Pilot)
@@ -178,7 +181,7 @@ the live position, the label layout, the measured start latencies and the track 
 
 - **2/4 DECK and 4 DECK.** With four decks loaded the deck reports four decks in both views, so the mod learns
   the view from your last tap on the view buttons at the top. Until you tap one there is no label (the buttons
-  work).
+  work). A tap there while TRACK INFO is open is on the panel, so it does not count.
 - **No label with a theme** (Day or dark). The jumps work.
 - **Phrases that start off the downbeat.** About one track in ten has a phrase start that is not on a bar's first
   beat (mostly a pickup). A playing deck always jumps whole bars, so on such a track it lands on the first bar
@@ -204,6 +207,7 @@ for a hook mod bound to one firmware. The SDK is expected beside this repository
 
 ## Versions
 
+- **1.1.1**: the label steps aside while TRACK INFO is open.
 - **1.1.0**: the first release.
 
 License: GPL-3.0-only.
