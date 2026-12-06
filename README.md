@@ -68,8 +68,9 @@ while the panel is open and comes back when you close it.
 
 - **Display only.** It reads the mixer's Beat FX report (which effect, which beat, on or off,
   which CH SELECT button) and where you touch the screen. Every frame and every touch goes on to the deck unchanged.
-- **No hooks**, so it does not depend on a firmware version. No files, no network, no threads of
-  its own.
+- **No hooks**, so it does not depend on a firmware version. It writes no file and uses no network.
+- On firmware 2.00 and 2.01 only, one thread of its own reads (never writes) one flag in the deck
+  software's memory: whether TRACK INFO is open. On any other firmware it does not.
 - It repaints at most 10 times a second, and only when what it shows changes.
 - It shows a beat only when the mixer's TIME and BPM confirm it. When they do not, for example
   while you turn the TIME knob, the box turns grey and shows TIME instead, as the stock panel
@@ -101,17 +102,12 @@ channels where one plays at double the other's tempo (for example 87 and 174 BPM
 out again (press BEAT or play a deck). 1.0.0 does the same. The other beat values are not
 affected. It goes away once the mixer's codes for these three beats are measured on a deck.
 
-**The label stays on top of TRACK INFO.** TRACK INFO (the **i** at the top right of the
-WAVEFORM screen) opens over the waveforms, and the label keeps showing on top of it. Close
-TRACK INFO and everything is as before.
-
-Why: a mod learns which screen is showing from AZ-MODS, and AZ-MODS reports the deck screen
-while TRACK INFO is open. Knowing that the panel is up takes reading the deck software's own
-screen objects, which is how AZ-MODS' Phase Meter steps aside. Beat FX Tab only uses the
-services AZ-MODS offers and never reads the deck software's memory, so it stays this way until
-AZ-MODS reports TRACK INFO itself. Guessing it from where you tap was left out on purpose: the
-same button opens and closes it, and a guess that falls out of step would hide the label on the
-waveforms instead.
+**TRACK INFO.** TRACK INFO (the **i** at the top right of the WAVEFORM screen) opens over the
+waveforms. On firmware 2.00 and 2.01 the label steps aside while it is open and comes back when
+it closes, within about 50 ms, and taps on the panel are not taken as taps on the tab. The mod
+reads the panel's visible flag in the deck software's memory (read-only), as AZ-MODS' Phase Meter
+does. On other firmware, or if it cannot find the panel (the log says which), the label stays on
+top of TRACK INFO as in 1.1.0: close TRACK INFO and everything is as before.
 
 ## Install
 

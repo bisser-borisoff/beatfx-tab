@@ -11,9 +11,11 @@
  *     paint, one after the other, never at the same time.
  * They share only the three atomics below. paint also reads s_now, a plain static that tick
  * writes (tick alone keeps s_confirmed): both run on the overlay thread (AZ-MODS 1.2.8:
- * community_tick, then sdk_overlay_present, in one loop). The mod starts no thread of its own. The Mod Menu
+ * community_tick, then sdk_overlay_present, in one loop). The Mod Menu
  * row (v1.1) is read with row_value, one atomic load that is safe from any thread, in tick
  * and in paint.
+ *   - on firmware 2.00 and 2.01 only, one thread of its own (trackinfo's watcher) reads whether the
+ *     TRACK INFO panel is up and publishes it in one word, which tick and on_touch read.
  *
  * It only reads: frames go on unchanged, and every touch goes on to the deck.
  */
@@ -26,6 +28,7 @@
 #include "geometry.h"
 #include "label_draw.h"
 #include "panel_track.h"
+#include "trackinfo.h"
 
 #define MOD_ID "beatfx-tab"
 #define MIN_REDRAW_MS 100 /* at most 10 repaints a second */
@@ -40,6 +43,25 @@ static _Atomic int g_in_wave2;                  /* 1 = 2 DECK waveform screen (s
 /* v1.1, Mod Menu: the channel row on or off (on if the row could not be registered). The
  * label always sits over the stock tab. */
 static int g_row_channel = -1;
+
+/* TRACK INFO (the "i" at the top right) opens over the tab's place, under the label: while it is up the label steps
+ * aside, and a tap there is on the panel, not on the tab. The watcher thread reads the panel's visible flag every
+ * 50 ms (firmware 2.00 and 2.01, read-only through /proc/self/mem); when it cannot tell, all is as before. */
+static ti_watch g_tiw;
+static atomic_int g_ti_on; /* init -> any thread: the watcher runs */
+#ifdef BFX_TEST
+static int (*g_ti_test)(void);
+void bfx_test_set_trackinfo(int (*fn)(void)) { g_ti_test = fn; }
+#endif
+
+/* TI_*, from any thread */
+static int trackinfo_state(void)
+{
+#ifdef BFX_TEST
+    if (g_ti_test) return g_ti_test();
+#endif
+    return atomic_load(&g_ti_on) ? ti_watch_get(&g_tiw) : TI_UNKNOWN;
+}
 
 static label_opts current_opts(void)
 {
@@ -61,7 +83,7 @@ static int mixer_frame(int bus, unsigned char *frame, int len, void *user)
 static int on_touch(const az_touch *t, void *user)
 {
     (void)user;
-    if (t && t->down && atomic_load_explicit(&g_in_wave2, memory_order_relaxed)) {
+    if (t && t->down && atomic_load_explicit(&g_in_wave2, memory_order_relaxed) && trackinfo_state() != TI_OPEN) {
         int s = atomic_load_explicit(&g_panel, memory_order_relaxed);
         atomic_store_explicit(&g_panel, pt_on_touch(s, t->x, t->y), memory_order_relaxed);
     }
@@ -116,7 +138,7 @@ static int same_opts(label_opts a, label_opts b)
  * /tmp/azmod-community/beatfx-tab.log (b.sr, 2026-11-06; the core writes it only with its
  * diagnostics flag on). At most one line every LOG_MIN_MS: a burst of changes (a knob turn,
  * taps) writes the state it ends in, not every step. LOG_MAX lines a run at most. */
-enum { WHY_SHOWN, WHY_VIEW, WHY_REPORT, WHY_PANEL_OPEN, WHY_PANEL_UNKNOWN };
+enum { WHY_SHOWN, WHY_VIEW, WHY_TRACK_INFO, WHY_REPORT, WHY_PANEL_OPEN, WHY_PANEL_UNKNOWN };
 #define LOG_MAX 2000
 #define LOG_MIN_MS 250
 static int s_logged_why = -1, s_logged;
@@ -134,11 +156,28 @@ static void log_why(int why, uint64_t p, long now)
         C->log(MOD_ID, "hidden: not the 2 DECK waveform view (view %d, %d decks)", C->view(),
                C->deck_count());
         break;
+    case WHY_TRACK_INFO: C->log(MOD_ID, "hidden: TRACK INFO open"); break;
     case WHY_REPORT:
         C->log(MOD_ID, "hidden: no usable Beat FX report (0x%016llx)", (unsigned long long)p);
         break;
     case WHY_PANEL_OPEN: C->log(MOD_ID, "hidden: panel open"); break;
     default: C->log(MOD_ID, "hidden: panel state unknown (until a tap on the tab or the handle)");
+    }
+}
+
+/* Logs once whether the watcher found the panel (tick only). */
+static int s_ti_said;
+static void log_trackinfo(int r)
+{
+    if (!atomic_load(&g_ti_on)) return;
+    int finds = ti_watch_finds(&g_tiw);
+    if (r != TI_UNKNOWN && !(s_ti_said & 1)) {
+        s_ti_said |= 1;
+        C->log(MOD_ID, "TRACK INFO panel found (%d look%s): the label steps aside while it is open", finds,
+               finds == 1 ? "" : "s");
+    } else if (r == TI_UNKNOWN && finds >= 30 && !(s_ti_said & 3)) {
+        s_ti_said |= 2;
+        C->log(MOD_ID, "TRACK INFO panel not found in 30 looks: the label stays on top of it");
     }
 }
 
@@ -157,7 +196,10 @@ static void tick(void)
     uint64_t p = atomic_load_explicit(&g_fx, memory_order_relaxed);
     fxd_state s = s_now = fxd_decode_held(&s_confirmed, p);
     int panel = atomic_load_explicit(&g_panel, memory_order_relaxed);
+    int info = trackinfo_state();
+    log_trackinfo(info);
     int why = !wave2 ? WHY_VIEW
+            : info == TI_OPEN ? WHY_TRACK_INFO
             : !(s.valid || s.named) ? WHY_REPORT
             : panel == PT_OPEN ? WHY_PANEL_OPEN
             : panel != PT_CLOSED ? WHY_PANEL_UNKNOWN
@@ -214,6 +256,16 @@ static int init(const az_core_v1 *core)
         if (g_row_channel < 0) C->log(MOD_ID, "no Mod Menu row: the channel row stays on");
     }
     C->log(MOD_ID, "loaded on %s", C->fw_tag ? C->fw_tag() : "?");
+    /* Last, as it cannot refuse init: TRACK INFO's watcher, on the one firmware whose addresses trackinfo knows. Kept
+     * for the life of the deck program (a thread cannot be stopped); a second init finds it running. */
+    if (!atomic_load(&g_ti_on) && C->fw_tag && ti_fw_ok(C->fw_tag()) && AZ_HAS(C, thread_start)) {
+        if (ti_watch_open(&g_tiw) != 0)
+            C->log(MOD_ID, "cannot read /proc/self/mem: the label stays on top of TRACK INFO");
+        else if (C->thread_start(MOD_ID, "track info", ti_watch_run, &g_tiw) != 0)
+            C->log(MOD_ID, "thread_start refused: the label stays on top of TRACK INFO");
+        else
+            atomic_store(&g_ti_on, 1);
+    }
     return 0;
 }
 

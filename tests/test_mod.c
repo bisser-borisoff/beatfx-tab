@@ -113,6 +113,11 @@ static int f_row_lookup(const char *key) { (void)key; g_lookups++; return -1; }
 
 /* ---- helpers ---- */
 static const az_mod_v1 *M;
+
+/* the seam the test build (BFX_TEST) has: what the TRACK INFO watcher would say (TI_*: -1 unknown, 0 closed, 1 open) */
+void bfx_test_set_trackinfo(int (*fn)(void));
+static int g_ti = -1;
+static int fake_ti(void) { return g_ti; }
 static unsigned char g_frame[128];
 
 static int g_xpad;
@@ -419,6 +424,27 @@ int main(void)
     CHECK(g_shown == 0);
 
     /* 12: every touch went on to the deck */
+    CHECK(g_touches_passed == g_touches);
+
+    /* 12b: TRACK INFO (the "i" panel) up: the label steps aside, and a tap under the panel is not on the tab; closed or
+     * unknown: as before */
+    bfx_test_set_trackinfo(fake_ti);
+    frame(0x01, 0x10, 0x0a, 1200, 500);
+    g_ti = 0;
+    settle();
+    CHECK(g_shown == 1);
+    g_ti = 1;
+    settle();
+    CHECK(g_shown == 0);
+    CHECK(strstr(last_log(), "TRACK INFO") != NULL);
+    touch(1225, 260); /* the panel's area, where the tab's value box is when it is closed */
+    g_ti = 0;
+    settle();
+    CHECK(g_shown == 1); /* the Beat FX panel is still taken as closed */
+    g_ti = -1;
+    settle();
+    CHECK(g_shown == 1);
+    bfx_test_set_trackinfo(NULL);
     CHECK(g_touches_passed == g_touches);
 
     /* 13: frames from another thread while ticking and painting */
