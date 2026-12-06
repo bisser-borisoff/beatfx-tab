@@ -7,27 +7,27 @@
     {
       "id": "beatfx-tab",
       "name": "Beat FX Tab",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "author": "b.sr",
       "summary": "Keep the Beat FX panel closed and still see it all: effect, beat value, channel and on/off, in one small label.",
-      "icon": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.0/beatfx-tab-1.1.0-icon.png",
-      "package": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.0/beatfx-tab-1.1.0.azmod",
-      "sha256": "cbde6fbd568dccbdef2d6179b88ef4deba7f1389504ff522b37554a8a99bad5e",
-      "size": 1725119,
+      "icon": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.1/beatfx-tab-1.1.1-icon.png",
+      "package": "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.1/beatfx-tab-1.1.1.azmod",
+      "sha256": "54ad2bcb37c4365667cf785654b11e29411e5003b2035b1f7b80c802764c29b8",
+      "size": 300498,
       "firmware": [
         "any"
       ],
       "hooks": false,
       "source": "https://github.com/bisser-borisoff/beatfx-tab",
-      "updated": "2026-11-07",
+      "updated": "2026-12-06",
       "category": "visual",
       "license": "GPL-3.0-only",
       "min_core": "1.2.3",
-      "description": "New in 1.1: colours matched to the deck's stock theme, a channel row (CH SELECT), TIME in a grey box while you turn the TIME knob, and fixes: the label no longer vanishes after a CH SELECT press.\n\nKeep the BEAT FX panel closed and get your screen space back. On the 2 DECK waveform views, the collapsed tab shows the effect, its beat value (REVERB: LENGTH %; X-PAD on the pad) and its channel (3 1 2 4, MST, MIC, A, B). Off: grey; on: lit in the effect's color. Tap it as usual to open the stock panel.\n\nDisplay only: no hooks, files or network. Known issue: it stays on top of TRACK INFO.",
+      "description": "New in 1.1.1: the label steps aside while TRACK INFO is open.\n\nNew in 1.1: colours matched to the deck's stock theme, a channel row (CH SELECT), TIME in a grey box while you turn the TIME knob, and fixes: the label no longer vanishes after a CH SELECT press.\n\nKeep the BEAT FX panel closed and get your screen space back. On the 2 DECK waveform views, the collapsed tab shows the effect, its beat value (REVERB: LENGTH %; X-PAD on the pad) and its channel (3 1 2 4, MST, MIC, A, B). Off: grey; on: lit in the effect's color. Tap it as usual to open the stock panel.\n\nDisplay only: no hooks, writes no file, no network. On firmware 2.00 and 2.01 the label steps aside while TRACK INFO is open (it reads, never writes, the panel's flag in the deck's memory).",
       "screenshots": [
-        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.0/beatfx-tab-1.1.0-shot1-deck.png",
-        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.0/beatfx-tab-1.1.0-shot2-deck.png",
-        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.0/beatfx-tab-1.1.0-shot3-deck.png"
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.1/beatfx-tab-1.1.1-shot1.png",
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.1/beatfx-tab-1.1.1-shot2.png",
+        "https://github.com/bisser-borisoff/beatfx-tab/releases/download/beatfx-tab-1.1.1/beatfx-tab-1.1.1-shot3.png"
       ]
     },
     {
