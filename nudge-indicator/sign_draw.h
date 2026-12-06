@@ -9,7 +9,7 @@
 #include "azmod-mod.h"
 
 typedef struct {
-    int locked;  /* 1: the green line only */
+    int locked;  /* 1: the in-phase sign only (two triangles in a square) */
     int dx;      /* deck 2's tick, px right of deck 1's, -DX_MAX..DX_MAX */
     int ms;      /* the number, 0..999 */
     int tempo;   /* 1: the tempo symbol instead of the reading (locked, dx and ms are not used) */

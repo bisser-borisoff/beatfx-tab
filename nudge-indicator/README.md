@@ -26,15 +26,17 @@ Half or double tempo (64 against 128) does not count as a match.
 
 Once both decks play at the same tempo, the symbol gives way to the reading:
 
-![Two ticks and "68 ms" above, one green line below](shots/2-nudging.png)
+![Two ticks and "68 ms" above; below, in phase as 1.1.0 drew it, one green line](shots/2-nudging.png)
 
 - **Two ticks.** The upper one is deck 1 and stays put. The lower one is deck 2: it sits to the
   right when deck 2 is behind, to the left when it is ahead, 1 px per millisecond (up to 14 px).
 - **A number.** The difference in milliseconds.
-- **A green line.** Nudge until the ticks meet. When the beats are within 5 ms of each other for a
-  quarter of a second, the sign turns into one green line: the beats are where Sync would put them.
+- **In phase.** Nudge until the ticks meet. When the beats are within 5 ms of each other for a
+  quarter of a second, the sign turns into two green triangles pointing at each other in a thin green
+  square (1.1.0 drew one green line; the picture above is from 1.1.0): the beats are where Sync would
+  put them.
 
-The line stays up to 5 ms and through a brief jump in the reading; it goes when the beats stay
+The sign stays up to 5 ms and through a brief jump in the reading; it goes when the beats stay
 more than 5 ms apart for a third of a second, or at once past 10 ms.
 
 ## It reads the beat grids
@@ -42,8 +44,8 @@ more than 5 ms apart for a third of a second, or at once past 10 ms.
 The reading compares the two tracks' **beat grids**, exactly what Sync works from. It does not listen
 to the music. So it is only as accurate as the rekordbox analysis of both tracks:
 
-- with good grids, the green line means the beats are together;
-- where a grid is off (a wrong first beat, a drifting tempo, a live drummer), the line can show
+- with good grids, the green sign means the beats are together;
+- where a grid is off (a wrong first beat, a drifting tempo, a live drummer), the sign can show
   while the beats are audibly apart, the same way Sync would land them wrong.
 
 Trust your ears first; fix the grid in rekordbox if the sign and your ears disagree.

@@ -18,11 +18,22 @@ typedef struct { int x, y, w, h; const unsigned char *rgba; } img_rec;
 static img_rec g_img[4];
 static int g_nimg;
 
+/* every fill also lands in a raster of the box, so a drawing is checked pixel by pixel; g_outside counts pixels
+ * painted outside the box */
+static az_rect g_area;
+static uint32_t g_px[BOX_H][BOX_W];
+static int g_outside;
 static void f_fill(az_draw *d, int x, int y, int w, int h, uint32_t c)
 {
     (void)d;
     if (g_nfill < 16) g_fill[g_nfill] = (fill_rec){ x, y, w, h, c };
     g_nfill++;
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++) {
+            int bx = xx - g_area.x, by = yy - g_area.y;
+            if (bx < 0 || by < 0 || bx >= BOX_W || by >= BOX_H) g_outside++;
+            else g_px[by][bx] = c;
+        }
 }
 static void f_text(az_draw *d, int x, int y, const char *s, int px, uint32_t c)
 {
@@ -46,6 +57,9 @@ static az_core_v1 g_core;
 static void paint(az_rect area, sign_state s)
 {
     g_nfill = g_ntext = g_nimg = 0;
+    g_area = area;
+    g_outside = 0;
+    memset(g_px, 0xff, sizeof g_px); /* nothing painted yet */
     g_core.size = sizeof g_core;
     g_core.draw_image = f_image;
     g_core.fill_rect = f_fill;
@@ -88,13 +102,36 @@ static void test_nudge_left(void)   /* dx -4, ms 4: deck 2's tick at x 467 */
     CHECK(text_is(1, "ms", 494 + f_text_width("4", NUM_PX) + UNIT_GAP, 259 + UNIT_DY, UNIT_PX, COL_UNIT));
 }
 
+/* In phase (b.sr's B5, 2026-12-06): a 1 px square x 4..30, rows 0..26, and two triangles pointing at each other,
+ * centred on x 17: rows 3..11 pointing down and rows 15..23 pointing up, a 3-row gap between them. */
+static uint32_t locked_expected(int x, int y)
+{
+    static const int rows[9] = { 11, 9, 9, 7, 5, 5, 3, 3, 1 };
+    if ((x == 4 || x == 30) && y >= 0 && y <= 26) return COL_LOCK;
+    if ((y == 0 || y == 26) && x >= 4 && x <= 30) return COL_LOCK;
+    int w = y >= 3 && y <= 11 ? rows[y - 3] : y >= 15 && y <= 23 ? rows[23 - y] : 0;
+    if (w && x >= 17 - w / 2 && x <= 17 + w / 2) return COL_LOCK;
+    return COL_BG;
+}
+static int locked_matches(void)
+{
+    int bad = 0;
+    for (int y = 0; y < BOX_H; y++)
+        for (int x = 0; x < BOX_W; x++)
+            if (g_px[y][x] != locked_expected(x, y)) {
+                if (bad < 5) printf("  locked pixel %d,%d: 0x%06x, want 0x%06x\n", x, y, (unsigned)g_px[y][x],
+                                    (unsigned)locked_expected(x, y));
+                bad++;
+            }
+    return bad == 0 && g_outside == 0;
+}
+
 static void test_locked(void)
 {
     paint((az_rect){ 456, 259, 89, 27 }, (sign_state){ 1, 0, 0, 0, 0 });
-    CHECK(g_nfill == 2);
-    CHECK(fill_is(0, 456, 259, 89, 27, COL_BG));
-    CHECK(fill_is(1, 471, 261, 5, 20, COL_LOCK));
-    CHECK(g_ntext == 0);
+    CHECK(fill_is(0, 456, 259, 89, 27, COL_BG)); /* the box first */
+    CHECK(locked_matches());
+    CHECK(g_ntext == 0 && g_nimg == 0);
 }
 
 static void test_other_box(void)    /* every x and y moves with the box */
@@ -108,9 +145,8 @@ static void test_other_box(void)    /* every x and y moves with the box */
     CHECK(text_is(0, "12", 80, 90 + NUM_DY, NUM_PX, COL_NUM));
     CHECK(text_is(1, "ms", 80 + f_text_width("12", NUM_PX) + UNIT_GAP, 90 + UNIT_DY, UNIT_PX, COL_UNIT));
     paint((az_rect){ 42, 90, 89, 27 }, (sign_state){ 1, 0, 0, 0, 0 });
-    CHECK(g_nfill == 2);
     CHECK(fill_is(0, 42, 90, 89, 27, COL_BG));
-    CHECK(fill_is(1, 57, 92, 5, 20, COL_LOCK));
+    CHECK(locked_matches());
     CHECK(g_ntext == 0);
 }
 

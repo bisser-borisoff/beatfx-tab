@@ -2,7 +2,7 @@
  *
  * nudge-indicator: on the 2 DECK screen a small sign shows how far apart in milliseconds the beat
  * phases of decks 1 and 2 are while both play at the same tempo (two ticks that slide against each
- * other and the difference as a number), and a green line when they are where Sync would put them.
+ * other and the difference as a number), and a green sign when they are where Sync would put them.
  * While there is no such reading (a deck waits on Cue, or the tempos differ) the same box shows the
  * tempo symbol: two circles, grey outlines while the two tempos differ, green when they match.
  * The decisions are in phase.c (the difference, the gate, the lock state machine), the picture is
@@ -378,7 +378,7 @@ static void register_rows(void)
     row.label = "Nudge Indicator";
     row.kind = AZ_ROW_TOGGLE;
     row.flags = AZ_ROW_DEFAULT_ON;
-    row.help = "Shows whether the two decks' tempos match, how far apart their beats are, and a green line "
+    row.help = "Shows whether the two decks' tempos match, how far apart their beats are, and a green sign "
                "when they are in phase.";
     g_row_enabled = C->register_row(MOD_ID, &row); /* -1: the sign stays on */
 

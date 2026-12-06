@@ -134,7 +134,7 @@ void pl_step(pl_sm *sm, const pl_in *in, pl_out *out)
             } else {
                 sm->near = 0;
             }
-            /* locked: the line stays up to LOCK_OUT_MS, through a short excursion over it, and goes at
+            /* locked: the sign stays up to LOCK_OUT_MS, through a short excursion over it, and goes at
              * once only over LOCK_HARD_OUT_MS */
             int keep = 0;
             if (prev == PL_LOCKED && ad <= LOCK_HARD_OUT_MS) {

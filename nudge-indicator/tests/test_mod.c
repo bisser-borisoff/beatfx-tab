@@ -35,7 +35,7 @@ TEST(shows_and_places_meter_off)
         CHECK(g_rows[en].kind == AZ_ROW_TOGGLE && (g_rows[en].flags & AZ_ROW_DEFAULT_ON));
         CHECK(strcmp(g_rows[en].label, "Nudge Indicator") == 0);
         CHECK(strcmp(g_rows[en].help,
-                     "Shows whether the two decks' tempos match, how far apart their beats are, and a green line "
+                     "Shows whether the two decks' tempos match, how far apart their beats are, and a green sign "
                      "when they are in phase.") == 0);
         CHECK(g_rows[st].kind == AZ_ROW_SCREEN && strcmp(g_rows[st].label, "Status") == 0);
         CHECK(g_rows[st].screen && g_rows[st].screen->on_draw);

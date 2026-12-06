@@ -11,7 +11,7 @@ double pl_delta_ms(double ph1, double ph2, double bpm1, double bpm2);
 int    pl_dx(double delta_ms);       /* round to nearest, clamped to [-DX_MAX, DX_MAX] */
 int    pl_show_ms(double delta_ms);  /* |delta| rounded to nearest whole ms */
 
-/* PL_NUDGE and PL_LOCKED are the reading (ticks and ms, or the green line). PL_TEMPO is the tempo
+/* PL_NUDGE and PL_LOCKED are the reading (ticks and ms, or the in-phase sign). PL_TEMPO is the tempo
  * symbol: both decks are loaded and their tempos known, but there is no reading to show. */
 typedef enum { PL_HIDDEN = 0, PL_NUDGE, PL_LOCKED, PL_TEMPO } pl_state;
 
