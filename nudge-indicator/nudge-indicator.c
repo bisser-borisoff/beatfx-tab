@@ -14,11 +14,14 @@
  *     owns is a plain static (s_*) that no other thread touches.
  *   - the overlay thread runs paint(): it copies g_sign under g_mu and draws it.
  * g_mu guards g_sign (what paint draws) and nothing else; it is held only to copy, never across a
- * draw or a core call. The mod has no threads of its own, no hooks, no frames, no files.
+ * draw or a core call. No hooks, no frames, no files.
+ *   - on firmware 2.00 and 2.01 only, one thread of its own (trackinfo's watcher) reads whether the
+ *     TRACK INFO panel is up and publishes it in one word, which tick reads.
  *
  * Display only: it reads deck_info and deck_grid, and draws one surface.
  */
 #include <math.h>
+#include <stdatomic.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -29,6 +32,7 @@
 #include "geometry.h"
 #include "phase.h"
 #include "sign_draw.h"
+#include "trackinfo.h"
 #include "tunables.h"
 
 #define MOD_ID "nudge-indicator"
@@ -143,6 +147,36 @@ static void page_refresh(long t)
     }
 }
 
+/* TRACK INFO (the "i" at the top right) opens over the box, under the sign: while it is up the sign steps aside. The
+ * watcher thread reads the panel's visible flag every 50 ms (firmware 2.00 and 2.01, read-only through /proc/self/mem);
+ * when it cannot tell, the sign shows as before. */
+static ti_watch g_tiw;
+static atomic_int g_ti_on; /* init -> UI thread: the watcher runs */
+static int s_ti_said;      /* UI thread: what was logged */
+#ifdef PL_TEST
+static int (*g_ti_test)(void);
+void pl_test_set_trackinfo(int (*fn)(void)) { g_ti_test = fn; }
+#endif
+
+/* UI thread: 1 while the panel is up; logs once whether the watcher found it */
+static int trackinfo_open(void)
+{
+#ifdef PL_TEST
+    if (g_ti_test) return g_ti_test() == TI_OPEN;
+#endif
+    if (!atomic_load(&g_ti_on)) return 0;
+    int r = ti_watch_get(&g_tiw), finds = ti_watch_finds(&g_tiw);
+    if (r != TI_UNKNOWN && !(s_ti_said & 1)) {
+        s_ti_said |= 1;
+        C->log(MOD_ID, "TRACK INFO panel found (%d look%s): the sign steps aside while it is open", finds,
+               finds == 1 ? "" : "s");
+    } else if (r == TI_UNKNOWN && finds >= 30 && !(s_ti_said & 3)) {
+        s_ti_said |= 2;
+        C->log(MOD_ID, "TRACK INFO panel not found in 30 looks: the sign stays on top of it");
+    }
+    return r == TI_OPEN;
+}
+
 static void tick(void)
 {
     const long t = now_ms();
@@ -150,7 +184,8 @@ static void tick(void)
 
     read_decks(&s_in, t32);
     pl_step(&s_sm, &s_in, &s_out);
-    const int want = s_out.state != PL_HIDDEN && C->view() == AZ_VIEW_DECK;
+    const int info_up = trackinfo_open(); /* every tick, so its log line comes even while the sign is hidden */
+    const int want = s_out.state != PL_HIDDEN && C->view() == AZ_VIEW_DECK && !info_up;
 
     int mode = phase_meter_on();
     if (mode != s_mode) { /* the Phase Meter was switched: the box moves in this tick and is painted anew */
@@ -380,6 +415,16 @@ static int init(const az_core_v1 *core)
     if (!rows && AZ_HAS(C, register_screen) && C->register_screen(MOD_ID, &PAGE) != 0)
         C->log(MOD_ID, "no Mod Menu page (register_screen refused)");
     C->log(MOD_ID, "loaded");
+    /* Last, as it cannot refuse init: TRACK INFO's watcher, on the one firmware whose addresses trackinfo knows. Kept
+     * for the life of the deck program (a thread cannot be stopped); a second init finds it running. */
+    if (!atomic_load(&g_ti_on) && C->fw_tag && ti_fw_ok(C->fw_tag()) && AZ_HAS(C, thread_start)) {
+        if (ti_watch_open(&g_tiw) != 0)
+            C->log(MOD_ID, "cannot read /proc/self/mem: the sign stays on top of TRACK INFO");
+        else if (C->thread_start(MOD_ID, "track info", ti_watch_run, &g_tiw) != 0)
+            C->log(MOD_ID, "thread_start refused: the sign stays on top of TRACK INFO");
+        else
+            atomic_store(&g_ti_on, 1);
+    }
     return 0;
 }
 

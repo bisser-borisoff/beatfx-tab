@@ -31,7 +31,7 @@
 # otherwise exported, which the deck refuses. A C-only build is unchanged by any of this.
 
 MOD_ID          := nudge-indicator
-SRCS            := nudge-indicator.c phase.c sign_draw.c
+SRCS            := nudge-indicator.c phase.c sign_draw.c trackinfo.c
 AZ_SDK_INCLUDE  ?= ../../az-mods-sdk/include
 AZ_SDK          ?= ../../az-mods-sdk
 MAX_REDRAWS     ?= 10         # the most repaints a second your tick asks for
@@ -108,7 +108,7 @@ clean:
 	rm -rf $(OUT)
 
 # ---- nudge-indicator: unit tests on the computer (clang, ASan + UBSan; test_mod also under TSan) ----
-UNIT_LIBSRCS = $(wildcard phase.c sign_draw.c)
+UNIT_LIBSRCS = $(wildcard phase.c sign_draw.c trackinfo.c)
 UNIT_TESTS   = $(wildcard tests/test_*.c)
 UNIT_FLAGS   = -g -O1 -Wall -Wextra -Werror -I$(AZ_SDK_INCLUDE) -I.
 UNIT_SAN     = -fsanitize=address,undefined -fno-sanitize-recover=all

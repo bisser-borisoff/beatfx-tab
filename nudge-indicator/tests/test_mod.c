@@ -155,6 +155,27 @@ TEST(hidden_cases)
     hidden_case("deck 1's tempo is unknown", brk_bpm1, fix_bpm1);
 }
 
+/* TRACK INFO (the "i" panel) up: the sign steps aside; closed or unknown (-1): as before */
+static int g_ti = -1;
+static int fake_ti(void) { return g_ti; }
+static void brk_info(void) { g_ti = 1; }
+static void fix_info(void) { g_ti = 0; }
+
+TEST(track_info_hides_the_sign)
+{
+    CHECK(load_mod(0) == 0);
+    pl_test_set_trackinfo(fake_ti);
+    both_play(0.30, 0.325);
+    g_ti = 0;
+    tick_ms(STEP_MS);
+    CHECK(g_sshown[0] == 1);
+    hidden_case("TRACK INFO open", brk_info, fix_info);
+    g_ti = -1;
+    tick_ms(STEP_MS);
+    CHECK(g_sshown[0] == 1);
+    pl_test_set_trackinfo(NULL);
+}
+
 TEST(lock_shows_line_and_stops_redrawing)
 {
     CHECK(load_mod(0) == 0);
@@ -612,6 +633,7 @@ int main(int argc, char **argv)
         T(no_rows_service_still_runs),
         T(mode_switch_while_shown),
         T(hidden_cases),
+        T(track_info_hides_the_sign),
         T(lock_shows_line_and_stops_redrawing),
         T(nudge_redraw_cap),
         T(state_change_paints_at_once),

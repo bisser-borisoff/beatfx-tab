@@ -36,6 +36,7 @@
 /* ---- what the mod exports for the tests (nudge-indicator.c, PL_TEST) ---- */
 int pl_test_out(pl_out *o);        /* the last pl_step result; returns 1 while the surface is shown */
 int pl_test_sign(sign_state *s);   /* what paint would draw now (copied under the mutex) */
+void pl_test_set_trackinfo(int (*fn)(void)); /* stands in for the TRACK INFO watcher (TI_*); NULL: the real one */
 
 /* ---- checks ---- */
 static int g_checks, g_fails;

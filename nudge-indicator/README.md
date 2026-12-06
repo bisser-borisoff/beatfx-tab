@@ -83,8 +83,10 @@ moment before it goes.
 ## Safe by design
 
 Display only. It reads the decks' beat phase and tempo through the core's services and draws one
-small box. No hooks, no files, no network, no threads of its own, and it never touches a button,
-a knob or the audio.
+small box. No hooks, it writes no file, no network, and it never touches a button, a knob or the
+audio. On firmware 2.00 and 2.01 only, one thread of its own reads (never writes) one flag in the
+deck software's memory: whether TRACK INFO (the **i** at the top right) is open. While it is, the
+sign steps aside; on other firmware, or if the panel is not found, the sign stays on top of it.
 
 The pictures are 2x enlargements of the deck program's own screen.
 
