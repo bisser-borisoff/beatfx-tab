@@ -6,9 +6,11 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "azmod-mod.h"
+#include "geometry.h"
 
 static int g_fail, g_checks;
 
@@ -27,7 +29,9 @@ static az_frame_fn g_ffn;
 static az_touch_fn g_tfn;
 static az_surface_v1 g_desc;
 static int g_created, g_shown, g_redraws, g_placed_ok;
-static az_rect g_place; /* the last surface_place */
+static az_rect g_place; /* the label's last surface_place */
+static struct { az_rect r; int shown; } g_notches[NOTCHES];
+static int g_nnotch;
 static int g_view = AZ_VIEW_DECK, g_decks = 2;
 static int g_paints;
 
@@ -55,13 +59,40 @@ static int f_tf(const char *id, az_touch_fn fn, void *u) { (void)id; (void)u; g_
 static az_surface *f_screate(const char *id, const az_surface_v1 *s)
 {
     (void)id;
+    if (g_created++) { /* the label comes first, then its notches */
+        CHECK(g_nnotch < NOTCHES && !s->on_input && s->on_paint && s->views == g_desc.views && s->layer == g_desc.layer);
+        return g_nnotch < NOTCHES ? (az_surface *)&g_notches[g_nnotch++] : NULL;
+    }
     g_desc = *s;
-    g_created++;
     return (az_surface *)&g_desc;
 }
+static int notch_of(az_surface *s)
+{
+    for (int i = 0; i < NOTCHES; i++)
+        if (s == (az_surface *)&g_notches[i]) return i;
+    return -1;
+}
+/* the notches sit on the label's left edge and show exactly when it does */
+static int notches_ok(void)
+{
+    for (int i = 0; i < NOTCHES; i++) {
+        az_rect r = g_notches[i].r;
+        if (r.x != g_place.x - 1 || r.w != 1 || r.h != NOTCH_H || r.y != g_place.y + (2 * i + 1) * NOTCH_H ||
+            g_notches[i].shown != g_shown)
+            return 0;
+    }
+    return g_nnotch == NOTCHES;
+}
+static int g_moved_while_shown; /* the label must be hidden before it moves */
 static void f_splace(az_surface *s, az_rect r)
 {
-    (void)s;
+    int k = notch_of(s);
+    if (k >= 0) {
+        if (g_notches[k].shown && (r.x != g_notches[k].r.x || r.y != g_notches[k].r.y)) g_moved_while_shown++;
+        g_notches[k].r = r;
+        return;
+    }
+    if (g_shown && (r.x != g_place.x || r.y != g_place.y)) g_moved_while_shown++;
     /* covers the stock tab, about x 1197-1280, y 237-282 (photos 2026-11-04); v0.1.3 is
      * 24 px wider to the left, so the name sits left of the stock tab's touch zone */
     g_placed_ok = r.x == 1106 && r.y == 233 && r.w == 174 && r.h == 52;
@@ -71,7 +102,12 @@ static int placed(int x, int y, int w, int h)
 {
     return g_place.x == x && g_place.y == y && g_place.w == w && g_place.h == h;
 }
-static void f_sshow(az_surface *s, int on) { (void)s; g_shown = on; }
+static void f_sshow(az_surface *s, int on)
+{
+    int k = notch_of(s);
+    if (k >= 0) g_notches[k].shown = on;
+    else g_shown = on;
+}
 static void f_sredraw(az_surface *s) { (void)s; g_redraws++; }
 static int f_view(void) { return g_view; }
 static int f_decks(void) { return g_decks; }
@@ -117,7 +153,42 @@ static const az_mod_v1 *M;
 /* the seam the test build (BFX_TEST) has: what the TRACK INFO watcher would say (TI_*: -1 unknown, 0 closed, 1 open) */
 void bfx_test_set_trackinfo(int (*fn)(void));
 static int g_ti = -1;
+static long g_ti_since; /* the watcher's last look that still saw TRACK INFO as before */
+static long mono(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
 static int fake_ti(void) { return g_ti; }
+static long fake_ti_since(void) { return g_ti_since; }
+static unsigned g_ti_changes;
+static int g_ti_was_open;
+static unsigned fake_ti_changes(void)
+{
+    if ((g_ti == 1) != g_ti_was_open) g_ti_was_open = g_ti == 1, g_ti_changes++;
+    return g_ti_changes;
+}
+static long fake_ti_last(void) { return mono(); }
+/* TRACK INFO opens or closes now: the watcher's look a moment ago still saw it as before */
+static void ti_set(int v)
+{
+    g_ti_since = mono();
+    g_ti = v;
+}
+void bfx_test_set_trackinfo_watch(long (*since)(void), unsigned (*changes)(void), long (*last)(void));
+/* a tick in the middle of on_touch, as if the touch thread were held up there: TRACK INFO opens
+ * just after on_touch has read it as closed */
+static int g_reenter;
+static int fake_ti_reenter(void)
+{
+    if (!g_reenter) return g_ti;
+    g_reenter = 0;
+    int was = g_ti;
+    ti_set(1);
+    M->tick();
+    return was;
+}
 static unsigned char g_frame[128];
 
 static int g_xpad;
@@ -152,10 +223,16 @@ static void touch(int x, int y)
     g_touches_passed += g_tfn(&t, NULL) == AZ_TOUCH_PASS;
 }
 
-/* Tick for about 300 ms, so any paced repaint goes out. */
+static void ticks(int n)
+{
+    while (n-- > 0) M->tick();
+}
+
+/* Tick 20 times (about 400 ms), so any paced repaint goes out and the wait after a tap on the
+ * handle (HANDLE_HOLD_TICKS) is over. */
 static void settle(void)
 {
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < 20; i++) {
         M->tick();
         usleep(20 * 1000);
     }
@@ -200,7 +277,8 @@ int main(void)
     CHECK((g_mask & (1u << AZ_BUS_MIXER_IN)) != 0);
     CHECK((g_mask & AZ_FILTER_RAW) != 0);
     CHECK(g_ffn != NULL && g_tfn != NULL);
-    CHECK(g_created == 1 && g_desc.views == AZ_VIEW_BIT(AZ_VIEW_DECK));
+    CHECK(g_created == 1 + NOTCHES && notches_ok());
+    CHECK(g_desc.views == AZ_VIEW_BIT(AZ_VIEW_DECK));
     CHECK(g_desc.layer == AZ_LAYER_OVER_EP147 && g_desc.on_paint != NULL);
     CHECK(g_placed_ok);
     CHECK(g_shown == 0);
@@ -305,7 +383,7 @@ int main(void)
     g_arrow_rows = 0;
     g_desc.on_paint(NULL, (az_rect){ 1106, 233, 174, 52 }, g_desc.user);
     CHECK(g_arrow_rows > 0);
-    CHECK(placed(1106, 233, 174, 52) && g_shown == 1);
+    CHECK(placed(1106, 233, 174, 52) && g_shown == 1 && notches_ok());
 
     /* 7f: CH 2 on a 128.0 deck. The mixer sends that BPM but keeps TIME from 120.0 (FX Probe,
      * 2026-11-06), so TIME x BPM is 1.067 beats. The label keeps BEAT 1 (1.0.0 and the first
@@ -379,24 +457,266 @@ int main(void)
     g_view = AZ_VIEW_BROWSE;
     settle();
     touch(1067, 266);
+    usleep(300 * 1000);
     g_view = AZ_VIEW_DECK;
     settle();
     CHECK(g_shown == 0);
-
-    /* 10: four decks hide it, two bring it back */
+    /* 9b (review, 2026-12-12): the core shows the mod a screen change up to some 120 ms late, so
+     * a landing on the tab or the handle just before it may have met either screen: unknown */
     touch(1067, 266);
     settle();
     CHECK(g_shown == 1);
-    g_decks = 4;
+    g_view = AZ_VIEW_BROWSE;
+    settle();
+    touch(1250, 260); /* "on BROWSE", but WAVEFORM may be up already: it may have opened the panel */
+    g_view = AZ_VIEW_DECK;
     settle();
     CHECK(g_shown == 0);
-    int rs = g_redraws;
-    g_decks = 2;
+    touch(1067, 266);
     settle();
     CHECK(g_shown == 1);
-    CHECK(g_redraws == rs + 1); /* a fresh show paints, even with the look unchanged */
+    touch(1250, 260); /* the panel open, */
+    settle();
+    touch(1067, 266); /* then the handle "on WAVEFORM", but BROWSE may be up already */
+    g_view = AZ_VIEW_BROWSE;
+    M->tick();
+    g_view = AZ_VIEW_DECK;
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    touch(600, 400); /* elsewhere: nothing to forget */
+    g_view = AZ_VIEW_BROWSE;
+    M->tick();
+    g_view = AZ_VIEW_DECK;
+    settle();
+    CHECK(g_shown == 1);
+    /* the overlay thread held up (no tick for more than STALL_MS): BROWSE may have come and gone
+     * unseen, so a landing on the handle meanwhile may have met a list row (review, 2026-12-12) */
+    touch(1250, 260);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    usleep(200 * 1000);
+    settle();
+    CHECK(g_shown == 0); /* unknown, not closed */
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    usleep(200 * 1000); /* held up with no landing on the tab or the handle: nothing to forget */
+    settle();
+    CHECK(g_shown == 1);
+    touch(1250, 260);
+    settle();
 
-    /* 10b: a tap on the label's name is outside the stock tab's zone: the deck does not open
+    /* 10: 4 DECK (1.2; 1.1 hid it there): the label moves 38 px down with the stock tab
+     * (xwd, 2026-12-12: tab y 275-322) and back up on two decks, hidden while it moves; a fresh
+     * show paints, even with the look unchanged */
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    int rs = g_redraws;
+    g_decks = 4;
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 271, 174, 52) && notches_ok());
+    CHECK(g_redraws == rs + 1);
+    /* the tab and the handle are lower there too; 2 DECK's handle spot is not the handle */
+    touch(1250, 306);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 304);
+    settle();
+    CHECK(g_shown == 1);
+    /* b.sr's case (2026-12-12): the panel opened on 4 DECK is still open on 2 DECK, so the
+     * label stays away until the handle closes it */
+    touch(1250, 300);
+    settle();
+    CHECK(g_shown == 0);
+    g_decks = 2;
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    rs = g_redraws;
+    g_decks = 4;
+    settle();
+    g_decks = 2;
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    CHECK(g_redraws == rs + 2);
+
+    /* 10a: a sure press of another layout hides the label at once, until the core's count
+     * changes to it (AZ-MODS re-reads it every 30th overlay tick); taps meanwhile count only
+     * where both layouts agree */
+    touch(343, 33); /* 4 DECK, from 2 DECK */
+    M->tick();
+    CHECK(g_shown == 0);
+    CHECK(strstr(last_log(), "layout") != NULL);
+    touch(1250, 306); /* 4 DECK's tab, lane 1 on 2 DECK: the panel is unknown */
+    touch(1067, 304); /* 4 DECK's handle, nothing on 2 DECK: still unknown */
+    ticks(20);
+    CHECK(g_shown == 0 && placed(1106, 233, 174, 52));
+    g_decks = 4;
+    M->tick();
+    CHECK(g_shown == 0 && placed(1106, 271, 174, 52)); /* moved, hidden: the panel is unknown */
+    touch(1067, 304); /* confirmed: 4 DECK's handle tells */
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 271, 174, 52) && notches_ok());
+    /* the button already lit, or 2 DECK and 2/4 DECK (two decks either way): no wait */
+    touch(343, 33);
+    M->tick();
+    CHECK(g_shown == 1);
+    /* back to 2 DECK; a tap where both layouts' tabs meet counts at once */
+    touch(212, 33);
+    touch(1250, 270);
+    g_decks = 2;
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    touch(277, 33);
+    M->tick();
+    CHECK(g_shown == 1);
+    touch(212, 33);
+    M->tick();
+    CHECK(g_shown == 1);
+
+    /* 10b: an unsure touch (an edge, a separator, the margin) may switch to any layout or
+     * none, and the deck switches on the lift: the label waits LAYOUT_TICKS (121) WAVEFORM
+     * ticks, or until the count moves after that one touch */
+    touch(313, 33); /* the separator between 2/4 DECK and 4 DECK, and nothing changed */
+    ticks(120);
+    CHECK(g_shown == 0);
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    touch(343, 55); /* under 4 DECK, and the deck did switch: one touch, so it has lifted */
+    ticks(5);
+    CHECK(g_shown == 0);
+    g_decks = 4;
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 271, 174, 52) && notches_ok());
+    /* a sure press and an unsure touch in one wait: no early end */
+    touch(212, 33);
+    touch(313, 40);
+    g_decks = 2;
+    ticks(120);
+    CHECK(g_shown == 0);
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    /* two sure presses of one button: no early end either (the second may still be down) */
+    touch(343, 33);
+    touch(343, 33);
+    ticks(5);
+    g_decks = 4;
+    ticks(115);
+    CHECK(g_shown == 0);
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 271, 174, 52) && notches_ok());
+    touch(212, 33);
+    g_decks = 2;
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    /* each touch starts the wait again; ticks off WAVEFORM do not count */
+    touch(170, 10);
+    ticks(80);
+    touch(390, 70);
+    ticks(80);
+    CHECK(g_shown == 0);
+    usleep(300 * 1000); /* the last layout touch well before the screen changes */
+    g_view = AZ_VIEW_BROWSE;
+    ticks(80);
+    g_view = AZ_VIEW_DECK;
+    ticks(40);
+    CHECK(g_shown == 0);
+    M->tick();
+    CHECK(g_shown == 1);
+
+    /* 10c: the core does not know the deck count: hidden, and taps count where both agree */
+    g_decks = 0;
+    M->tick();
+    CHECK(g_shown == 0);
+    touch(1250, 300); /* 4 DECK's tab, lane 1 on 2 DECK: unknown */
+    g_decks = 2;
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    g_decks = -1;
+    M->tick();
+    CHECK(g_shown == 0);
+    touch(1067, 280); /* the handle in both layouts: closed in both */
+    g_decks = 2;
+    M->tick();
+    CHECK(g_shown == 1);
+    /* the layout buttons outside WAVEFORM are not layout buttons */
+    settle(); /* the tap on the handle is more than SCREEN_AMBIG_MS before the screen changes */
+    g_view = AZ_VIEW_BROWSE;
+    M->tick();
+    touch(343, 33);
+    usleep(300 * 1000);
+    M->tick(); /* two ticks on BROWSE after the wait: the window starts at the tick before */
+    M->tick();
+    g_view = AZ_VIEW_DECK;
+    M->tick();
+    CHECK(g_shown == 1);
+    /* unless WAVEFORM may have been up already (the core tells the mod late): an unsure layout
+     * touch, which the count moving ends */
+    g_view = AZ_VIEW_BROWSE;
+    settle();
+    touch(343, 33);
+    g_view = AZ_VIEW_DECK;
+    M->tick();
+    CHECK(g_shown == 0);
+    g_decks = 4;
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 271, 174, 52) && notches_ok());
+    touch(212, 33);
+    g_decks = 2;
+    M->tick();
+    CHECK(g_shown == 1 && placed(1106, 233, 174, 52));
+    CHECK(g_moved_while_shown == 0);
+
+    /* 10d: the deck closes the panel when the finger lifts, and the mod never sees the lift:
+     * after a tap on the handle the label waits HANDLE_HOLD_TICKS (15) WAVEFORM ticks */
+    touch(1250, 260);
+    settle();
+    CHECK(g_shown == 0);
+    settle(); /* the log writes at most every LOG_MIN_MS (ticking: a gap would be a stall) */
+    touch(1067, 266);
+    ticks(15);
+    CHECK(g_shown == 0);
+    CHECK(strstr(last_log(), "handle") != NULL);
+    M->tick();
+    CHECK(g_shown == 1);
+    touch(1067, 266); /* the panel already closed: no wait */
+    M->tick();
+    CHECK(g_shown == 1);
+    touch(1250, 260);
+    settle();
+    touch(1067, 266);
+    M->tick();
+    /* more than SCREEN_AMBIG_MS before the screen changes (the window starts at the tick
+     * before the last one on WAVEFORM), ticking less than STALL_MS apart: 5 of the 15 */
+    for (int i = 0; i < 5; i++) {
+        usleep(80 * 1000);
+        M->tick();
+    }
+    g_view = AZ_VIEW_BROWSE;
+    ticks(30);
+    g_view = AZ_VIEW_DECK;
+    ticks(9);
+    CHECK(g_shown == 0);
+    M->tick();
+    CHECK(g_shown == 1);
+
+    /* 10e: a tap on the label's name is outside the stock tab's zone: the deck does not open
      * the panel, so the label stays (v0.1.2 hid it, b.sr on the deck) */
     touch(1150, 260);
     settle();
@@ -423,28 +743,135 @@ int main(void)
     settle();
     CHECK(g_shown == 0);
 
-    /* 12: every touch went on to the deck */
+    /* 12: every touch went on to the deck, and the label never moved while it showed */
     CHECK(g_touches_passed == g_touches);
+    CHECK(g_moved_while_shown == 0);
 
-    /* 12b: TRACK INFO (the "i" panel) up: the label steps aside, and a tap under the panel is not on the tab; closed or
-     * unknown: as before */
+    /* 12b: TRACK INFO (the "i" panel) up: the label steps aside, and a tap under the panel is
+     * not on the tab; closed or unknown: as before */
     bfx_test_set_trackinfo(fake_ti);
+    bfx_test_set_trackinfo_watch(fake_ti_since, fake_ti_changes, fake_ti_last);
     frame(0x01, 0x10, 0x0a, 1200, 500);
     g_ti = 0;
     settle();
     CHECK(g_shown == 1);
-    g_ti = 1;
+    ti_set(1);
     settle();
     CHECK(g_shown == 0);
     CHECK(strstr(last_log(), "TRACK INFO") != NULL);
     touch(1225, 260); /* the panel's area, where the tab's value box is when it is closed */
-    g_ti = 0;
+    settle();
+    ti_set(0); /* the watcher still saw it up after the tap */
     settle();
     CHECK(g_shown == 1); /* the Beat FX panel is still taken as closed */
     g_ti = -1;
     settle();
     CHECK(g_shown == 1);
+    g_ti = 0;
+    settle();
+    /* the watcher looks every 50 ms: a tap on the tab after its last look that saw TRACK INFO
+     * up may have reached the tab, so the panel is unknown until the handle tells */
+    ti_set(1);
+    settle();
+    g_ti_since = mono();
+    touch(1225, 260);
+    g_ti = 0;
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    /* the panel opened (a tap on the tab) after the watcher's last look without TRACK INFO */
+    g_ti_since = mono();
+    touch(1225, 260);
+    g_ti = 1;
+    settle();
+    ti_set(0);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    /* a tap well before that look (more than TOUCH_LAG_MS) met the old state for sure */
+    touch(1067, 266);
+    usleep(100 * 1000);
+    M->tick(); /* it reads the watcher's look, 100 ms after the tap, still without TRACK INFO */
+    ti_set(1);
+    settle();
+    ti_set(0);
+    settle();
+    CHECK(g_shown == 1);
+    /* the review's race: on_touch reads TRACK INFO as closed, and before it writes, tick sees
+     * TRACK INFO open and forgets the panel; the late write must not stand (the panel open on
+     * the deck, unknown to the mod, and the handle tap met TRACK INFO) */
+    touch(1250, 260);
+    settle();
+    g_ti_since = mono();
+    touch(1225, 260); /* forgotten when TRACK INFO is seen coming */
+    g_ti = 1;
+    settle();
+    ti_set(0);
+    settle();
+    CHECK(g_shown == 0); /* unknown */
+    bfx_test_set_trackinfo(fake_ti_reenter);
+    g_reenter = 1;
+    touch(1067, 266);
+    bfx_test_set_trackinfo(fake_ti);
+    settle();
+    ti_set(0);
+    settle();
+    CHECK(g_shown == 0); /* still unknown, not "closed" */
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    /* TRACK INFO's button acts on the lift and the watcher sees the panel later: the label
+     * steps aside at the landing, until the watcher sees it open (or close, for its X) */
+    settle(); /* the log writes at most every LOG_MIN_MS */
+    touch(1250, 30);
+    M->tick();
+    CHECK(g_shown == 0);
+    CHECK(strstr(last_log(), "button") != NULL);
+    ti_set(1);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1250, 30); /* its X */
+    settle();
+    CHECK(g_shown == 0);
+    ti_set(0);
+    M->tick();
+    CHECK(g_shown == 1);
+    touch(1250, 30); /* nothing opens: back after TI_BUTTON_MS (3 s) */
+    long t0 = mono();
+    settle();
+    CHECK(g_shown == 0);
+    while (mono() - t0 < 2500) settle();
+    M->tick();
+    CHECK(g_shown == 0 || mono() - t0 >= 3000);
+    while (mono() - t0 < 3100) usleep(20 * 1000);
+    M->tick();
+    CHECK(g_shown == 1);
+    /* the review's watcher held up: "i", a tap on TRACK INFO where the handle is, its X, all
+     * unseen; when the wait ends with no change seen, that tap tells nothing */
+    touch(1250, 260);
+    settle();
+    CHECK(g_shown == 0);
+    touch(1250, 30);
+    M->tick();
+    touch(1067, 266); /* TRACK INFO is up on the deck: the panel stays open */
+    M->tick();
+    touch(1250, 30);
+    t0 = mono();
+    while (mono() - t0 < 3100) settle();
+    CHECK(g_shown == 0);
+    touch(1067, 266);
+    settle();
+    CHECK(g_shown == 1);
+    g_ti = -1;
+    touch(1250, 30); /* TRACK INFO unknown (other firmware): no wait */
+    M->tick();
+    CHECK(g_shown == 1);
     bfx_test_set_trackinfo(NULL);
+    bfx_test_set_trackinfo_watch(NULL, NULL, NULL);
     CHECK(g_touches_passed == g_touches);
 
     /* 13: frames from another thread while ticking and painting */

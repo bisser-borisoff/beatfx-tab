@@ -73,6 +73,46 @@ static void text_centred(const az_core_v1 *C, az_draw *d, int cx, int cy, const 
                  rgb);
 }
 
+static uint32_t lighter(uint32_t rgb, int n) /* each channel n levels up, at most 255 */
+{
+    uint32_t out = 0;
+    for (int sh = 0; sh <= 16; sh += 8) {
+        int c = (int)((rgb >> sh) & 0xff) + n;
+        out |= (uint32_t)(c > 255 ? 255 : c) << sh;
+    }
+    return out;
+}
+
+static uint32_t scaled(uint32_t rgb, int num, int den) /* each channel at num/den */
+{
+    uint32_t out = 0;
+    for (int sh = 0; sh <= 16; sh += 8) out |= (((rgb >> sh) & 0xff) * (uint32_t)num / (uint32_t)den) << sh;
+    return out;
+}
+
+/* v1.2: the deck title bar's edge on the left, top and bottom (the right is the screen's edge) */
+static void tab_edge(const az_core_v1 *C, az_draw *d, az_rect r, uint32_t bg)
+{
+    const uint32_t e = lighter(bg, EDGE_LIFT);
+    C->fill_rect(d, r.x, r.y, r.w, 1, e);
+    C->fill_rect(d, r.x, r.y + r.h - 1, r.w, 1, e);
+    C->fill_rect(d, r.x, r.y, 1, r.h, e);
+}
+
+/* v1.2: the value's box pressed into the tab, lit from above (variant 2). The later fills win: the top row over the
+ * left columns over the bottom row, the top's second row over the right column. */
+static void box_pressed_in(const az_core_v1 *C, az_draw *d, az_rect b, uint32_t box, uint32_t bg)
+{
+    C->fill_rect(d, b.x, b.y - 1, b.w, 1, scaled(bg, LIP_ABOVE, LIP_OF));
+    C->fill_rect(d, b.x, b.y + b.h, b.w, 1, lighter(bg, LIP_BELOW_LIFT));
+    C->fill_rect(d, b.x, b.y + b.h - 1, b.w, 1, lighter(box, BOX_BOTTOM_LIFT));
+    C->fill_rect(d, b.x + b.w - 1, b.y, 1, b.h - 1, lighter(box, BOX_RIGHT_LIFT));
+    C->fill_rect(d, b.x + 1, b.y, 1, b.h, scaled(box, BOX_LEFT1, BOX_SHADE_OF));
+    C->fill_rect(d, b.x, b.y, 1, b.h, scaled(box, BOX_LEFT0, BOX_SHADE_OF));
+    C->fill_rect(d, b.x + 1, b.y + 1, b.w - 1, 1, scaled(box, BOX_TOP1, BOX_SHADE_OF));
+    C->fill_rect(d, b.x, b.y, b.w, 1, scaled(box, BOX_TOP0, BOX_SHADE_OF));
+}
+
 static uint32_t dimmed(uint32_t rgb) /* each channel at 70% */
 {
     return ((rgb >> 16 & 0xff) * 7 / 10) << 16 | ((rgb >> 8 & 0xff) * 7 / 10) << 8 |
@@ -109,6 +149,7 @@ void label_paint(const az_core_v1 *C, az_draw *d, az_rect r, fxd_state s, label_
     uint32_t bg = on ? GROUP_COL[fxd_group(s.effect)] : COL_OFF;
     uint32_t ink = on ? COL_TEXT_ON : COL_TEXT_OFF;
     C->fill_rect(d, r.x, r.y, r.w, r.h, bg);
+    tab_edge(C, d, r, bg);
     arrow(C, d, r, ink);
     if (!named) return;
 
@@ -128,7 +169,9 @@ void label_paint(const az_core_v1 *C, az_draw *d, az_rect r, fxd_state s, label_
         if (s.ms > 0 && !fit_px(C, value, BEAT_PX_MAX, box.w - 4)) /* long TIMEs: digits alone */
             snprintf(value, sizeof value, "%d", s.ms > 65535 ? 65535 : s.ms);
     }
-    C->fill_rect(d, box.x, box.y, box.w, box.h, unsure ? COL_BOX_UNSURE : COL_BOX);
+    const uint32_t box_rgb = unsure ? COL_BOX_UNSURE : COL_BOX;
+    C->fill_rect(d, box.x, box.y, box.w, box.h, box_rgb);
+    box_pressed_in(C, d, box, box_rgb, bg);
     int vpx = fit_px(C, value, BEAT_PX_MAX, box.w - 4);
     if (vpx) {
         int vw = width(C, value, vpx);

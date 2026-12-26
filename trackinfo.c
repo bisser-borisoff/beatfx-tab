@@ -125,7 +125,7 @@ void ti_watch_init(ti_watch *w, ti_read_fn rd, void *ctx)
     memset(w, 0, sizeof *w);
     w->fd = -1;
     ti_init(&w->s, rd, ctx);
-    __atomic_store_n(&w->state, TI_UNKNOWN, __ATOMIC_RELEASE);
+    __atomic_store_n(&w->state, TI_UNKNOWN, __ATOMIC_SEQ_CST);
 }
 
 int ti_watch_open(ti_watch *w)
@@ -140,8 +140,16 @@ int ti_watch_open(ti_watch *w)
 int ti_watch_step(ti_watch *w, long now_ms)
 {
     int r = ti_poll(&w->s, now_ms);
+    int was = __atomic_load_n(&w->state, __ATOMIC_RELAXED); /* only this thread writes it */
+    if ((r == TI_OPEN) != (was == TI_OPEN)) {
+        /* since and the answer before the count: a reader that sees the new count sees them */
+        __atomic_store_n(&w->since, __atomic_load_n(&w->last, __ATOMIC_RELAXED), __ATOMIC_SEQ_CST);
+        __atomic_store_n(&w->state, r, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&w->changes, w->changes + 1, __ATOMIC_SEQ_CST);
+    }
+    __atomic_store_n(&w->last, now_ms, __ATOMIC_SEQ_CST);
     __atomic_store_n(&w->finds, w->s.finds, __ATOMIC_RELAXED);
-    __atomic_store_n(&w->state, r, __ATOMIC_RELEASE);
+    __atomic_store_n(&w->state, r, __ATOMIC_SEQ_CST);
     return r;
 }
 
@@ -165,6 +173,12 @@ void *ti_watch_run(void *arg)
 
 void ti_watch_stop(ti_watch *w) { __atomic_store_n(&w->stop, 1, __ATOMIC_RELEASE); }
 
-int ti_watch_get(const ti_watch *w) { return __atomic_load_n(&w->state, __ATOMIC_ACQUIRE); }
+int ti_watch_get(const ti_watch *w) { return __atomic_load_n(&w->state, __ATOMIC_SEQ_CST); }
+
+long ti_watch_since(const ti_watch *w) { return __atomic_load_n(&w->since, __ATOMIC_SEQ_CST); }
+
+unsigned ti_watch_changes(const ti_watch *w) { return __atomic_load_n(&w->changes, __ATOMIC_SEQ_CST); }
+
+long ti_watch_last(const ti_watch *w) { return __atomic_load_n(&w->last, __ATOMIC_SEQ_CST); }
 
 int ti_watch_finds(const ti_watch *w) { return __atomic_load_n(&w->finds, __ATOMIC_RELAXED); }

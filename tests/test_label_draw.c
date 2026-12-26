@@ -30,6 +30,7 @@ typedef struct {
 
 static rec_t g_rec[256];
 static int g_n;
+static uint32_t g_px[LABEL_H][LABEL_W]; /* the label's pixels as the fills leave them (text not drawn) */
 
 static int f_text_width(const char *s, int px) { return (int)strlen(s) * px * 3 / 5; }
 
@@ -37,7 +38,13 @@ static void f_fill(az_draw *d, int x, int y, int w, int h, uint32_t rgb)
 {
     (void)d;
     if (g_n < 256) g_rec[g_n++] = (rec_t){ 0, x, y, w, h, 0, rgb, "" };
+    for (int yy = y; yy < y + h; yy++)
+        for (int xx = x; xx < x + w; xx++)
+            if (xx >= LABEL_X && xx < LABEL_X + LABEL_W && yy >= LABEL_Y && yy < LABEL_Y + LABEL_H)
+                g_px[yy - LABEL_Y][xx - LABEL_X] = rgb;
 }
+static uint32_t px_at(int x, int y) { return g_px[y - LABEL_Y][x - LABEL_X]; } /* screen coordinates */
+static uint32_t grey(int v) { return (uint32_t)v * 0x010101u; }
 
 static void f_text(az_draw *d, int x, int y, const char *s, int px, uint32_t rgb)
 {
@@ -56,6 +63,7 @@ static label_opts g_opts = { 1 }; /* the row on */
 static void paint(fxd_state s)
 {
     g_n = 0;
+    memset(g_px, 0, sizeof g_px);
     label_paint(&g_core, NULL, R, s, g_opts);
 }
 
@@ -197,7 +205,8 @@ static void test_invalid_state_draws_only_the_grey_tab_and_arrow(void)
     paint((fxd_state){ 0, -1, 0, -1, NULL, 0, FXD_CH_UNKNOWN, 0, 0, 0 });
     CHECK(background_is(COL_OFF));
     CHECK(count_text() == 0);
-    for (int i = 0; i < g_n; i++) CHECK(g_rec[i].rgb == COL_OFF || g_rec[i].rgb == COL_TEXT_OFF);
+    for (int i = 0; i < g_n; i++) /* v1.2: and the title bar's edge */
+        CHECK(g_rec[i].rgb == COL_OFF || g_rec[i].rgb == COL_TEXT_OFF || g_rec[i].rgb == grey(50));
     CHECK(g_n > 1); /* the arrow */
     CHECK(all_inside());
 }
@@ -213,18 +222,21 @@ static int painted_over(int x, int y)
     return 0;
 }
 
+/* v1.2: the corners carry the title bar's edge (its colour, never black); inside it the background is not cut */
 static void test_corners_are_square(void)
 {
     const fxd_state cases[] = { st(1, 1, -1, "3/4"), st(1, 0, -1, "3/4"),
                                 (fxd_state){ 0, -1, 0, -1, NULL, 0, FXD_CH_UNKNOWN, 0, 0, 0 } };
+    const uint32_t edge[] = { 0x0faaf0, grey(50), grey(50) };
     for (int c = 0; c < 3; c++) {
         paint(cases[c]);
-        CHECK(!painted_over(R.x, R.y));
-        CHECK(!painted_over(R.x + 1, R.y + 1));
-        CHECK(!painted_over(R.x, R.y + R.h - 1));
-        CHECK(!painted_over(R.x + 1, R.y + R.h - 2));
-        CHECK(!painted_over(R.x + R.w - 1, R.y));
-        CHECK(!painted_over(R.x + R.w - 1, R.y + R.h - 1));
+        CHECK(px_at(R.x, R.y) == edge[c]);
+        CHECK(px_at(R.x, R.y + R.h - 1) == edge[c]);
+        CHECK(px_at(R.x + R.w - 1, R.y) == edge[c]);
+        CHECK(px_at(R.x + R.w - 1, R.y + R.h - 1) == edge[c]);
+        CHECK(!painted_over(R.x + 1, R.y + 1) || px_at(R.x + 1, R.y + 1) == g_rec[0].rgb);
+        CHECK(!painted_over(R.x + 1, R.y + R.h - 2) || px_at(R.x + 1, R.y + R.h - 2) == g_rec[0].rgb);
+        CHECK(px_at(R.x + 1, R.y + 1) == g_rec[0].rgb && px_at(R.x + 1, R.y + R.h - 2) == g_rec[0].rgb);
     }
 }
 
@@ -294,6 +306,9 @@ static int arrow_extent(uint32_t ink, int *x0, int *x1)
     for (int i = 1; i < g_n; i++) {
         const rec_t *q = &g_rec[i];
         if (q->text || q->rgb != ink || q->h != 1) continue;
+        const rec_t *b = find_fill(COL_BOX); /* v1.2: the box's light bottom row is not the arrow */
+        if (!b) b = find_fill(COL_BOX_UNSURE);
+        if (b && q->x >= b->x && q->x + q->w <= b->x + b->w) continue;
         if (!found || q->x < *x0) *x0 = q->x;
         if (!found || q->x + q->w > *x1) *x1 = q->x + q->w;
         found = 1;
@@ -642,6 +657,85 @@ static void test_invalid_state_has_no_row(void)
     CHECK(row_is_empty() && count_text() == 0);
 }
 
+/* v1.2 (b.sr, 2026-12-14, mockup docs/beatfx-tab/border variant 2): the tab gets the deck title bar's edge, a 1 px line
+ * 15 levels lighter than its background, on the left, the top and the bottom (the right is the screen's edge). */
+static void test_tab_has_the_title_bars_edge(void)
+{
+    const fxd_state cases[] = { st(1, 0, -1, "3/4"), st(1, 1, -1, "3/4"), st(5, 1, 50, NULL),
+                                (fxd_state){ 0, -1, 0, -1, NULL, 0, FXD_CH_UNKNOWN, 0, 0, 0 } };
+    const uint32_t bg[] = { COL_OFF, COL_BLUE, COL_ORANGE, COL_OFF };
+    const uint32_t edge[] = { grey(50), 0x0faaf0, 0xff8737, grey(50) };
+    for (int c = 0; c < 4; c++) {
+        paint(cases[c]);
+        for (int x = R.x; x < R.x + R.w; x++) {
+            CHECK(px_at(x, R.y) == edge[c]);
+            CHECK(px_at(x, R.y + R.h - 1) == edge[c]);
+        }
+        for (int y = R.y; y < R.y + R.h; y++) CHECK(px_at(R.x, y) == edge[c]);
+        CHECK(px_at(R.x + R.w - 1, R.y + 10) == bg[c]); /* no line on the right */
+        CHECK(px_at(R.x + 1, R.y + 1) == bg[c]);
+        CHECK(all_inside());
+    }
+}
+
+static const rec_t *value_box(void)
+{
+    const rec_t *b = find_fill(COL_BOX);
+    return b ? b : find_fill(COL_BOX_UNSURE);
+}
+
+/* v1.2 (variant 2): the value's box looks pressed in, lit from above: shade inside along its top (2 rows) and left
+ * (2 columns), a light row at its bottom and column at its right, the tab darker on the row above it and lighter on
+ * the row below. The values are the mockup's pixels; the text is drawn over it. */
+static void test_value_box_looks_pressed_in(void)
+{
+    paint(st(1, 0, -1, "3/4"));
+    const rec_t *b = value_box();
+    CHECK(b != NULL);
+    if (!b) return;
+    const int x0 = b->x, y0 = b->y, x1 = b->x + b->w - 1, y1 = b->y + b->h - 1, m = b->x + 20;
+    CHECK(px_at(x0, y0) == grey(178) && px_at(x0 + 1, y0) == grey(178) && px_at(m, y0) == grey(178) &&
+          px_at(x1, y0) == grey(178));
+    CHECK(px_at(m, y0 + 1) == grey(218) && px_at(x1, y0 + 1) == grey(218) && px_at(x0 + 1, y0 + 1) == grey(218));
+    CHECK(px_at(x0, y0 + 1) == grey(200) && px_at(x0, y0 + 10) == grey(200) && px_at(x0, y1) == grey(200));
+    CHECK(px_at(x0 + 1, y0 + 10) == grey(228) && px_at(x0 + 1, y1) == grey(228));
+    CHECK(px_at(x0 + 2, y0 + 10) == COL_BOX && px_at(x0 + 5, y0 + 10) == COL_BOX);
+    CHECK(px_at(m, y1) == grey(255) && px_at(x1, y1) == grey(255));
+    CHECK(px_at(x1, y0 + 10) == grey(250));
+    CHECK(px_at(m, y0 - 1) == grey(22) && px_at(x0, y0 - 1) == grey(22) && px_at(x1, y0 - 1) == grey(22));
+    CHECK(px_at(m, y1 + 1) == grey(58) && px_at(x0, y1 + 1) == grey(58) && px_at(x1, y1 + 1) == grey(58));
+    CHECK(px_at(x0 - 1, y0 + 10) == COL_OFF && px_at(x1 + 1, y0 + 10) == COL_OFF);
+    /* the value is drawn after every fill of the box */
+    int last_fill = -1, text_at = -1;
+    for (int i = 0; i < g_n; i++) {
+        if (!g_rec[i].text && g_rec[i].x >= x0 - 1 && g_rec[i].x + g_rec[i].w <= x1 + 2 && g_rec[i].y >= y0 - 1 &&
+            g_rec[i].y + g_rec[i].h <= y1 + 2)
+            last_fill = i;
+        if (g_rec[i].text && strcmp(g_rec[i].s, "3/4") == 0) text_at = i;
+    }
+    CHECK(text_at > last_fill && last_fill > 0);
+    CHECK(all_inside());
+    /* a sounding effect: the rows outside follow its colour (darker above, lighter below) */
+    paint(st(5, 1, 50, NULL));
+    b = value_box();
+    CHECK(b && px_at(b->x + 20, b->y - 1) == 0x964b19 && px_at(b->x + 20, b->y + b->h) == 0xff8f3f);
+    CHECK(b && px_at(b->x, b->y) == grey(178));
+    /* the grey box (TIME in ms): the same shading, scaled to its grey */
+    fxd_state u = st(1, 0, -1, NULL);
+    u.valid = 0;
+    u.named = 1;
+    u.ms = 407;
+    paint(u);
+    b = find_fill(COL_BOX_UNSURE);
+    CHECK(b != NULL);
+    if (b) {
+        const uint32_t mid = px_at(b->x + 20, b->y + 10), top = px_at(b->x + 20, b->y), bot = px_at(b->x + 20, b->y + b->h - 1);
+        CHECK(mid == COL_BOX_UNSURE);
+        CHECK((top & 0xff) < (mid & 0xff) && (bot & 0xff) > (mid & 0xff));
+        CHECK(top == grey(0xa0 * 178 / 242));
+    }
+}
+
 int main(void)
 {
     g_core.abi = AZ_MOD_ABI;
@@ -676,6 +770,8 @@ int main(void)
     test_unconfirmed_beat_shows_time_in_a_grey_box();
     test_name_sits_10_px_from_the_left_edge();
     test_name_and_row_are_centred_in_the_label();
+    test_tab_has_the_title_bars_edge();
+    test_value_box_looks_pressed_in();
     printf("test_label_draw: %d/%d checks passed\n", g_checks - g_fail, g_checks);
     return g_fail ? 1 : 0;
 }

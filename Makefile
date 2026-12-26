@@ -19,6 +19,8 @@
 #   -Werror=implicit-function-declaration   same reason, at compile time
 #   -fno-omit-frame-pointer     if your mod ever crashes the deck, the core can trace it
 #                                back to your mod (and only your mod is switched off)
+#   -fno-optimize-sibling-calls no tail calls into the core: it checks that a service is
+#                                called from the mod's own code (SDK b7e9303)
 #   -fexceptions -fasynchronous-unwind-tables   the deck's own code throws C++
 #                                exceptions through call chains your code can sit in;
 #                                without unwind tables that becomes a crash
@@ -46,7 +48,7 @@ ifeq ($(origin CC),default)
 CC := gcc
 endif
 CFLAGS  := -O2 -Wall -Wextra -Werror=implicit-function-declaration \
-           -fPIC -fvisibility=hidden -fno-omit-frame-pointer \
+           -fPIC -fvisibility=hidden -fno-omit-frame-pointer -fno-optimize-sibling-calls \
            -fexceptions -fasynchronous-unwind-tables \
            -I$(AZ_SDK_INCLUDE)
 LDFLAGS := -shared -static-libgcc -Wl,--no-undefined -Wl,--hash-style=gnu

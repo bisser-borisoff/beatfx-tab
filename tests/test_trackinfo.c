@@ -354,12 +354,24 @@ static void test_watch_publishes_each_step(void)
     CHECK(ti_watch_step(&W, 0) == TI_CLOSED);
     CHECK(ti_watch_get(&W) == TI_CLOSED);
     CHECK(ti_watch_finds(&W) == 1);
+    CHECK(ti_watch_since(&W) == 0);
+    CHECK(ti_watch_changes(&W) == 0);
+    ti_watch_step(&W, 30); /* still closed */
+    CHECK(ti_watch_last(&W) == 30);
     set_flags(w, 0x1a);
-    CHECK(ti_watch_step(&W, TI_WATCH_MS) == TI_OPEN);
+    CHECK(ti_watch_step(&W, 80) == TI_OPEN);
     CHECK(ti_watch_get(&W) == TI_OPEN);
+    CHECK(ti_watch_since(&W) == 30); /* the last look that still saw it closed */
+    CHECK(ti_watch_changes(&W) == 1);
+    ti_watch_step(&W, 130);
+    CHECK(ti_watch_since(&W) == 30); /* no change, no new time */
+    CHECK(ti_watch_changes(&W) == 1);
     set_flags(w, 0x18);
-    ti_watch_step(&W, 2 * TI_WATCH_MS);
+    ti_watch_step(&W, 500); /* a late look (the thread was held up) */
     CHECK(ti_watch_get(&W) == TI_CLOSED);
+    CHECK(ti_watch_since(&W) == 130);
+    CHECK(ti_watch_changes(&W) == 2);
+    CHECK(ti_watch_last(&W) == 500);
     CHECK(ti_watch_finds(&W) == 1);
 }
 

@@ -74,6 +74,9 @@ typedef struct {
     int state;  /* TI_*: the last answer, TI_UNKNOWN before the first */
     int finds;  /* s.finds as of the last answer (for the log, which only tick writes) */
     int stop;   /* 1: the thread ends at its next turn (tests; on the deck it runs for the life of EP147) */
+    long last;  /* when it last looked */
+    long since; /* when it last looked and still saw the panel as before its last opening or closing */
+    unsigned changes; /* openings and closings seen so far */
 } ti_watch;
 
 /* rd may be NULL (always TI_UNKNOWN). fd is set to -1. */
@@ -87,6 +90,15 @@ void *ti_watch_run(void *arg);
 void ti_watch_stop(ti_watch *w);
 /* Any thread: the last answer, and the finds made by then. */
 int ti_watch_get(const ti_watch *w);
+/* Any thread: the time (now_ms of ti_watch_step) of the last turn that still saw the panel as it
+ * was before it last opened or closed: it changed after that, so a tap landing after it may have
+ * met either. 0 before any change. Published before the answer, read after it. */
+long ti_watch_since(const ti_watch *w);
+/* Any thread: the openings and closings seen so far (a reader that missed one sees it jump by
+ * two or more), and when the watcher last looked. A change's since and answer are published
+ * before the count, and the count before the look's time. */
+unsigned ti_watch_changes(const ti_watch *w);
+long ti_watch_last(const ti_watch *w);
 int ti_watch_finds(const ti_watch *w);
 
 #endif
